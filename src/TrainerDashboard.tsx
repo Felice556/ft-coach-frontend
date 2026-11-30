@@ -50,7 +50,9 @@ import {
   getTrainerInAttesa,
   getConteggiProgrammi,
 } from './api';
+import { createPortal } from 'react-dom';
 import { AvvisiNote, quandoBreve } from './RichiestaNote';
+import { PannelloSchedaPrecedente, RigaPrecedente, useSchedePrecedenti } from './SchedaPrecedente';
 import { durataEmom, riassuntoSerie, testoReps, testoRecupero, leggiReps } from './serie';
 import { locale, tr } from './lingua';
 import { BarraSezioni, ICONE, ricordaSezione, useIndirizzo } from './Sezioni';
@@ -562,6 +564,34 @@ export default function TrainerDashboard() {
       })),
       collegamento: es.collegamento ?? '',
     };
+  }
+
+  // ---- Schede di prima del cliente: pannello affiancato + riga sotto ogni esercizio ----
+  const precedenti = useSchedePrecedenti(clienteId ? Number(clienteId) : null, schedaInModifica);
+  const [precedenteAperto, setPrecedenteAperto] = useState(false); // telefono: pannello dal basso
+  // computer: la colonna a destra dell'editor mostra la libreria oppure le schede di prima
+  const [colonnaDestra, setColonnaDestra] = useState<'libreria' | 'precedenti'>('libreria');
+  useEffect(() => {
+    // appena il cliente ha delle schede di prima, la colonna le mostra (la libreria resta a un tocco)
+    setColonnaDestra(precedenti.schede.length > 0 ? 'precedenti' : 'libreria');
+  }, [precedenti.schede]);
+  // Copia serie, reps, recupero e tecniche della volta scorsa nella riga (nome e video restano)
+  function usaComePrima(indice: number, es: Esercizio) {
+    const b = daEsercizioABozza(es);
+    setEsercizi((prima) =>
+      prima.map((x, i) =>
+        i === indice ? { ...b, chiave: x.chiave, id: x.id, nome: x.nome || b.nome, videoUrl: x.videoUrl || b.videoUrl, descrizione: x.descrizione || b.descrizione, collegamento: x.collegamento } : x,
+      ),
+    );
+  }
+  // Copia un esercizio intero dalla scheda di prima (come nuovo: senza id, così non tocca quello vecchio)
+  function copiaDaPrecedente(es: Esercizio) {
+    const b = { ...daEsercizioABozza(es), id: undefined, collegamento: '' as const };
+    setEsercizi((prima) => {
+      const ultima = prima[prima.length - 1];
+      const vuota = ultima && !ultima.id && ultima.nome.trim() === '';
+      return vuota ? [...prima.slice(0, -1), b] : [...prima, b];
+    });
   }
 
   // ---- Esercizi tolti dalla scheda in modifica: restano salvati e si possono rimettere ----
@@ -1398,6 +1428,12 @@ export default function TrainerDashboard() {
               </div>
               <button type="button" className="btn-secondary shrink-0" onClick={() => setEditorAperto(false)}>{tr('Riduci', 'Collapse')}</button>
             </div>
+            {/* Telefono e tablet: le schede di prima si aprono dal basso (su computer sono già a destra) */}
+            {precedenti.schede.length > 0 && (
+              <button type="button" className="btn-secondary mb-5 w-full gap-2 lg:hidden" onClick={() => setPrecedenteAperto(true)}>
+                {tr(`Guarda le schede di prima (${precedenti.schede.length})`, `See previous programmes (${precedenti.schede.length})`)}
+              </button>
+            )}
             {schedaInModifica !== null && (
               <p className="mb-5 rounded-lg bg-accent-soft px-3 py-2 text-sm text-soft">
                 {tr(
@@ -1528,6 +1564,7 @@ export default function TrainerDashboard() {
                             onChange={(v) => aggiornaEsercizio(i, 'nome', v)}
                             onScegli={(p) => scegliSuggerimento(i, p)}
                           />
+                          <RigaPrecedente nome={es.nome} schede={precedenti.schede} onUsa={(vecchio) => usaComePrima(i, vecchio)} />
                         </div>
                         <div className="col-span-3 sm:col-span-3">
                           <label className="label">Video</label>
@@ -1835,15 +1872,42 @@ export default function TrainerDashboard() {
               </div>
                 <aside
                   aria-label={tr('Libreria esercizi', 'Exercise library')}
-                  className="hidden rounded-2xl border border-line bg-surface p-4 lg:sticky lg:top-24 lg:block lg:h-[calc(100vh-8rem)]"
+                  className="hidden rounded-2xl border border-line bg-surface p-4 lg:sticky lg:top-24 lg:flex lg:h-[calc(100vh-8rem)] lg:flex-col"
                 >
-                  <PannelloLibreria
-                    preset={preset}
-                    generali={LIBRERIA_GENERALE}
-                    onAggiungi={aggiungiDaPreset}
-                    onCambiaGruppo={handleCambiaGruppo}
-                    onElimina={(p) => handleCancellaPreset(p.id)}
-                  />
+                  {precedenti.schede.length > 0 && (
+                    <div className="mb-3 grid shrink-0 grid-cols-[minmax(0,1fr)_auto] gap-1 rounded-xl bg-surface-2 p-1" role="tablist" aria-label={tr('Colonna a destra', 'Right column')}>
+                      {(
+                        [
+                          ['precedenti', tr(`Schede di prima (${precedenti.schede.length})`, `Previous (${precedenti.schede.length})`)],
+                          ['libreria', tr('Libreria', 'Library')],
+                        ] as const
+                      ).map(([id, nome]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          role="tab"
+                          aria-selected={colonnaDestra === id}
+                          onClick={() => setColonnaDestra(id)}
+                          className={`min-h-10 rounded-lg px-2 text-sm font-semibold ${colonnaDestra === id ? 'bg-accent text-accent-ink' : 'text-soft hover:text-ink'}`}
+                        >
+                          {nome}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="min-h-0 flex-1 overflow-y-auto">
+                    {colonnaDestra === 'precedenti' && precedenti.schede.length > 0 ? (
+                      <PannelloSchedaPrecedente schede={precedenti.schede} caricamento={precedenti.caricamento} onCopia={copiaDaPrecedente} />
+                    ) : (
+                      <PannelloLibreria
+                        preset={preset}
+                        generali={LIBRERIA_GENERALE}
+                        onAggiungi={aggiungiDaPreset}
+                        onCambiaGruppo={handleCambiaGruppo}
+                        onElimina={(p) => handleCancellaPreset(p.id)}
+                      />
+                    )}
+                  </div>
                 </aside>
               </div>
 
@@ -1893,6 +1957,27 @@ export default function TrainerDashboard() {
               </div>
             </form>
           </section>
+          {/* in un portal sul body: fuori da ogni contenitore, così sta sopra anche alla barra in basso */}
+          {precedenteAperto && mostraEditor && createPortal(
+            <div className="fixed inset-0 z-[70] flex items-end bg-black/40 lg:hidden" onClick={() => setPrecedenteAperto(false)}>
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label={tr('Schede di prima del cliente', 'Client’s previous programmes')}
+                className="max-h-[80vh] w-full overflow-y-auto rounded-t-3xl bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-line" aria-hidden="true" />
+                <PannelloSchedaPrecedente
+                  schede={precedenti.schede}
+                  caricamento={precedenti.caricamento}
+                  onCopia={copiaDaPrecedente}
+                  onChiudi={() => setPrecedenteAperto(false)}
+                />
+              </div>
+            </div>,
+            document.body,
+          )}
 
           {clienteVisto === null ? (
             <div className="space-y-8">
