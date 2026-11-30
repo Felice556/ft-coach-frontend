@@ -6,6 +6,7 @@ import { raggruppaPerEsercizio } from './raggruppaStorico';
 import { normalizza } from './libreria';
 import { locale, tr } from './lingua';
 import { IntestazioneGiorno, RigaSerie, TabellaSerie } from './VisteSerie';
+import { testoTempo } from './serie';
 import { recordPerGiorno, serieRecord, volume } from './calcoloProgressi';
 
 // Storico pesi generale: ogni esercizio con tutte le sue serie, su tutte le schede (anche vecchie).
@@ -106,7 +107,7 @@ export default function StoricoPesi({ clienteId, nomeCliente, onChiudi }: { clie
                 <div className="min-w-0">
                   <h3 className="text-base font-extrabold tracking-tight break-words">{e.nome}</h3>
                   <p className="mt-0.5 text-sm text-muted">
-                    {tr('Record', 'Best')}: <span className="font-bold text-ink">{kg(e.record.pesoUsato)} kg × {e.record.repsFatte}</span> · {e.giorni}{' '}
+                    {tr('Record', 'Best')}: <span className="font-bold text-ink">{e.aTempo ? `${e.record.pesoUsato > 0 ? `${kg(e.record.pesoUsato)} kg · ` : ''}${testoTempo(e.record.repsFatte)}` : `${kg(e.record.pesoUsato)} kg × ${e.record.repsFatte}`}</span> · {e.giorni}{' '}
                     {e.giorni === 1 ? tr('allenamento', 'workout') : tr('allenamenti', 'workouts')} · {tr('ultima volta', 'last time')} {dataCorta(e.ultimaData)}
                   </p>
                   {e.schede.length > 1 && (
@@ -128,9 +129,9 @@ export default function StoricoPesi({ clienteId, nomeCliente, onChiudi }: { clie
                           volumeKg={volume(giorno)}
                           record={record.get(chiaveGiorno(giorno[0].data)) ?? 0}
                         />
-                        <TabellaSerie>
+                        <TabellaSerie aTempo={e.aTempo}>
                           {giorno.map((s, i) => (
-                            <RigaSerie key={s.id} prima={String(i + 1)} kg={kg(s.pesoUsato)} reps={s.repsFatte} record={recordSerie.has(s.id)} />
+                            <RigaSerie key={s.id} prima={String(i + 1)} kg={kg(s.pesoUsato)} reps={s.repsFatte} record={recordSerie.has(s.id)} aTempo={!!s.aTempo} />
                           ))}
                         </TabellaSerie>
                       </li>

@@ -406,6 +406,7 @@ type EsercizioBozza = {
   emomSecondi: string; // EMOM: un giro ogni N secondi ('' = esercizio normale)
   clusterTotale: string; // Cluster a totale: reps totali ('' = esercizio normale); repsTarget = peso da N RM
   pausaCluster: string; // pausa tra le mini-serie del cluster a totale (sec)
+  aTempo: string; // 'si' = a tempo (plank e simili): repsTarget sono secondi ("45", "30-45", "1:30", "Max")
   serieExtra: SerieExtraBozza[];
   // Collegato all'esercizio successivo ('' = singolo)
   collegamento: TipoCollegamento | '';
@@ -428,6 +429,7 @@ const esercizioVuoto = (): EsercizioBozza => ({
   emomSecondi: '',
   clusterTotale: '',
   pausaCluster: '15',
+  aTempo: '',
   serieExtra: [],
   collegamento: '',
 });
@@ -552,13 +554,16 @@ export default function TrainerDashboard() {
       descrizione: es.descrizione || '',
       serieTarget: String(es.serieTarget),
       // Cluster a totale: nelle reps solo il numero di RM (la pausa ha il suo campo)
-      repsTarget: es.clusterTotale ? String(es.repsTarget ?? 12) : testoReps(es.repsTarget, es.repsMax, es.piuMax, es.rpSecondi, es.cluster),
+      repsTarget: es.aTempo
+        ? es.repsTarget == null ? 'Max' : es.repsMax ? `${es.repsTarget}-${es.repsMax}` : String(es.repsTarget)
+        : es.clusterTotale ? String(es.repsTarget ?? 12) : testoReps(es.repsTarget, es.repsMax, es.piuMax, es.rpSecondi, es.cluster),
+      aTempo: es.aTempo ? 'si' : '',
       recuperoSecondi: String(es.recuperoSecondi),
       emomSecondi: es.emomSecondi ? String(es.emomSecondi) : '',
       clusterTotale: es.clusterTotale ? String(es.clusterTotale) : '',
       pausaCluster: es.clusterTotale ? String(es.rpSecondi ?? 15) : '15',
       serieExtra: (es.serieExtra || []).map((x) => ({
-        reps: testoReps(x.reps, x.repsMax, x.piuMax, x.rpSecondi, x.cluster),
+        reps: es.aTempo ? (x.reps == null ? 'Max' : x.repsMax ? `${x.reps}-${x.repsMax}` : String(x.reps)) : testoReps(x.reps, x.repsMax, x.piuMax, x.rpSecondi, x.cluster),
         recuperoSecondi: String(x.recuperoSecondi),
         nota: x.nota || '',
       })),
@@ -985,6 +990,21 @@ export default function TrainerDashboard() {
 
       // Numeri interi positivi (serie) o ≥ 0 (recupero): controllati prima di inviare,
       // così l'errore dice subito quale esercizio sistemare.
+      // Tempo di un esercizio a tempo: "45", "30-45", "1:30", "1:00-1:30" o "Max" → secondi (da 1 a 1000)
+      const tempo = (testo: string, dove: string): { reps: number | null; repsMax: number | null } => {
+        const t = testo.trim().toLowerCase();
+        if (t === '' || t === 'max') return { reps: null, repsMax: null };
+        const sec = (x: string) => {
+          const m = /^(\d+):(\d{1,2})$/.exec(x.trim());
+          const n = m ? Number(m[1]) * 60 + Number(m[2]) : /^\d+$/.test(x.trim()) ? Number(x) : NaN;
+          if (!Number.isFinite(n) || n < 1 || n > 1000) throw new Error(tr(`${dove}: tempo non valido (es. 45, 30-45, 1:30 o Max, al massimo 16 minuti)`, `${dove}: invalid time (e.g. 45, 30-45, 1:30 or Max, at most 16 minutes)`));
+          return n;
+        };
+        const [a, b] = t.split('-');
+        const min = sec(a);
+        const max = b !== undefined ? sec(b) : null;
+        return { reps: min, repsMax: max != null && max > min ? max : null };
+      };
       const intero = (testo: string, dove: string, campo: string, minimo: number) => {
         const n = Number(testo);
         // testo vuoto → errore (Number('') darebbe 0: un recupero cancellato diventerebbe "nessun recupero")
@@ -1010,6 +1030,7 @@ export default function TrainerDashboard() {
         const superset = es.collegamento === 'SUPERSET' && indice < esercizi.length - 1;
         const emom = es.emomSecondi.trim() !== '';
         const clTot = !emom && es.clusterTotale.trim() !== '';
+        const aTempo = !emom && !clTot && es.aTempo === 'si';
         const dove = es.nome || tr(`Esercizio ${indice + 1}`, `Exercise ${indice + 1}`);
         // Cluster a totale: peso da N RM, totale da 10 a 100 (più alto delle RM), pausa da 5 a 60 secondi
         const cl = clTot
@@ -1028,17 +1049,25 @@ export default function TrainerDashboard() {
         videoUrl: link(es.videoUrl),
         descrizione: es.descrizione || undefined,
         serieTarget: intero(es.serieTarget, es.nome || tr(`Esercizio ${indice + 1}`, `Exercise ${indice + 1}`), tr('numero di serie', 'number of sets'), 1),
-        ...(cl ?? (() => {
-          const r = reps(es.repsTarget, es.nome || tr('Esercizio', 'Exercise'));
-          return { repsTarget: r.reps, repsMax: r.repsMax, piuMax: r.piuMax, rpSecondi: r.rpSecondi, cluster: r.cluster, clusterTotale: null };
-        })()),
+        ...(cl ?? (aTempo
+          ? (() => {
+              const t = tempo(es.repsTarget, dove);
+              return { repsTarget: t.reps, repsMax: t.repsMax, piuMax: false, rpSecondi: null, cluster: null, clusterTotale: null };
+            })()
+          : (() => {
+              const r = reps(es.repsTarget, es.nome || tr('Esercizio', 'Exercise'));
+              return { repsTarget: r.reps, repsMax: r.repsMax, piuMax: r.piuMax, rpSecondi: r.rpSecondi, cluster: r.cluster, clusterTotale: null };
+            })())),
+        aTempo,
         recuperoSecondi: superset
           ? recuperoNascosto(es.recuperoSecondi)
           : intero(es.recuperoSecondi, es.nome || tr(`Esercizio ${indice + 1}`, `Exercise ${indice + 1}`), tr('recupero', 'rest'), 0),
         // EMOM: un giro ogni N secondi (da 10 a 300); le serie sono i giri e non ci sono serie extra.
         emomSecondi: emom ? intero(es.emomSecondi, es.nome || tr(`Esercizio ${indice + 1}`, `Exercise ${indice + 1}`), tr('tempo dell’EMOM', 'EMOM interval'), 10) : null,
         serieExtra: (emom || clTot ? [] : es.serieExtra).map((x, j) => ({
-          ...reps(x.reps, `${es.nome || tr('Esercizio', 'Exercise')}, ${tr('serie', 'set')} ${Number(es.serieTarget) + j + 1}`),
+          ...(aTempo
+            ? { ...tempo(x.reps, `${dove}, ${tr('serie', 'set')} ${Number(es.serieTarget) + j + 1}`), piuMax: false, rpSecondi: null, cluster: null }
+            : reps(x.reps, `${es.nome || tr('Esercizio', 'Exercise')}, ${tr('serie', 'set')} ${Number(es.serieTarget) + j + 1}`)),
           recuperoSecondi: superset
             ? recuperoNascosto(x.recuperoSecondi)
             : intero(
@@ -1587,8 +1616,17 @@ export default function TrainerDashboard() {
                           />
                         </div>
                         <div className="sm:col-span-2">
-                          <label className="label">{es.clusterTotale !== '' ? tr('Peso da (RM)', 'Load (RM)') : 'Reps'}</label>
-                          {es.clusterTotale !== '' ? (
+                          <label className="label">{es.clusterTotale !== '' ? tr('Peso da (RM)', 'Load (RM)') : es.aTempo === 'si' ? tr('Tempo', 'Time') : 'Reps'}</label>
+                          {es.aTempo === 'si' && es.clusterTotale === '' && es.emomSecondi === '' ? (
+                            <input
+                              className="input"
+                              inputMode="text"
+                              placeholder={tr('45 · 30-45 · 1:30 · Max', '45 · 30-45 · 1:30 · Max')}
+                              aria-label={tr('Tempo in secondi (o minuti:secondi)', 'Time in seconds (or minutes:seconds)')}
+                              value={es.repsTarget}
+                              onChange={(e) => aggiornaEsercizio(i, 'repsTarget', e.target.value)}
+                            />
+                          ) : es.clusterTotale !== '' ? (
                             <input
                               className="input"
                               type="number"
@@ -1626,7 +1664,10 @@ export default function TrainerDashboard() {
                             checked={es.emomSecondi !== ''}
                             onChange={(e) => {
                               aggiornaEsercizio(i, 'emomSecondi', e.target.checked ? '60' : '');
-                              if (e.target.checked) aggiornaEsercizio(i, 'clusterTotale', '');
+                              if (e.target.checked) {
+                                aggiornaEsercizio(i, 'clusterTotale', '');
+                                aggiornaEsercizio(i, 'aTempo', '');
+                              }
                             }}
                           />
                           EMOM
@@ -1642,6 +1683,7 @@ export default function TrainerDashboard() {
                               aggiornaEsercizio(i, 'clusterTotale', on ? '30' : '');
                               if (on) {
                                 aggiornaEsercizio(i, 'emomSecondi', '');
+                                aggiornaEsercizio(i, 'aTempo', '');
                                 aggiornaEsercizio(i, 'pausaCluster', es.pausaCluster || '15');
                                 // nelle reps resta solo un numero: le RM del peso (12 se c'era altro)
                                 if (!/^\d+$/.test(es.repsTarget.trim()) || Number(es.repsTarget) >= 30) aggiornaEsercizio(i, 'repsTarget', '12');
@@ -1649,6 +1691,25 @@ export default function TrainerDashboard() {
                             }}
                           />
                           {tr('Cluster a totale', 'Total-reps cluster')}
+                        </label>
+                        {/* A tempo: plank, wall sit... il cliente segna minuti e secondi invece delle ripetizioni */}
+                        <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-ink">
+                          <input
+                            type="checkbox"
+                            className="h-5 w-5 accent-[var(--color-accent)]"
+                            checked={es.aTempo === 'si'}
+                            onChange={(e) => {
+                              const on = e.target.checked;
+                              aggiornaEsercizio(i, 'aTempo', on ? 'si' : '');
+                              if (on) {
+                                aggiornaEsercizio(i, 'emomSecondi', '');
+                                aggiornaEsercizio(i, 'clusterTotale', '');
+                                // le reps scritte prima (es. "Max + max") non sono un tempo: si riparte da Max
+                                if (!/^\s*(max|\d+(:\d{1,2})?(\s*-\s*\d+(:\d{1,2})?)?)\s*$/i.test(es.repsTarget)) aggiornaEsercizio(i, 'repsTarget', 'Max');
+                              }
+                            }}
+                          />
+                          {tr('A tempo', 'Timed')}
                         </label>
                         {es.emomSecondi !== '' && (
                           <>
@@ -1696,6 +1757,14 @@ export default function TrainerDashboard() {
                           {tr(
                             `Peso da ${es.repsTarget || '?'} RM: a cedimento, poi ${es.pausaCluster || '?'} s di pausa e ancora a cedimento, finché la somma arriva a ${es.clusterTotale || '?'}. "Serie" = quante volte si ripete tutto, "Rec." = recupero dopo.`,
                             `Load for ${es.repsTarget || '?'} RM: to failure, then ${es.pausaCluster || '?'} s rest and again to failure, until the sum reaches ${es.clusterTotale || '?'}. "Sets" = how many times, "Rest" = rest after.`,
+                          )}
+                        </p>
+                      )}
+                      {es.aTempo === 'si' && es.emomSecondi === '' && es.clusterTotale === '' && (
+                        <p className="mt-1 text-xs leading-relaxed text-accent-strong">
+                          {tr(
+                            'A tempo: il cliente segna minuti e secondi (anche con il cronometro). Scrivi i secondi (45), un intervallo (30-45), i minuti (1:30) oppure Max.',
+                            'Timed: the client logs minutes and seconds (also with the stopwatch). Write seconds (45), a range (30-45), minutes (1:30) or Max.',
                           )}
                         </p>
                       )}

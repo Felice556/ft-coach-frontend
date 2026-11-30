@@ -42,7 +42,7 @@ function Sparkline({ valori, colore }: { valori: number[]; colore: string }) {
 
 // Striscia sempre visibile nella card dell'esercizio: andamento, record e mini grafico.
 // Toccandola si apre lo storico carichi completo. Compare solo con almeno 2 giorni di allenamento.
-export function StrisciaProgressi({ storico, aperta, onApri }: { storico: RegistroAllenamento[]; aperta: boolean; onApri: () => void }) {
+export function StrisciaProgressi({ storico, aperta, onApri, aTempo = false }: { storico: RegistroAllenamento[]; aperta: boolean; onApri: () => void; aTempo?: boolean }) {
   const COLORI = useColoriTema();
   const giorni = migliorePerGiorno(storico);
   const v = variazione(giorni);
@@ -56,18 +56,18 @@ export function StrisciaProgressi({ storico, aperta, onApri }: { storico: Regist
       className="flex w-full items-center gap-3 rounded-xl border border-line bg-surface-2 px-4 py-3 text-left transition-colors hover:border-accent"
     >
       <div className="min-w-0 flex-1">
-        <p className="text-xs font-extrabold uppercase tracking-wide text-ink">{tr('Storico carichi', 'Load history')}</p>
+        <p className="text-xs font-extrabold uppercase tracking-wide text-ink">{aTempo ? tr('Storico tempi', 'Time history') : tr('Storico carichi', 'Load history')}</p>
         <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
           <span className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-bold ${coloreTendenza(v.tendenza)}`}>
             <Freccia tendenza={v.tendenza} />
-            {testoVariazione(v)}
+            {testoVariazione(v, aTempo)}
           </span>
           <span className="text-muted">
-            {tr('Record', 'Best')} <span className="font-semibold text-soft">{testoSerie(rec)}</span>
+            {tr('Record', 'Best')} <span className="font-semibold text-soft">{testoSerie(rec, aTempo)}</span>
           </span>
         </p>
       </div>
-      <Sparkline valori={giorni.map((g) => g.peso)} colore={COLORI.principale} />
+      <Sparkline valori={giorni.map((g) => (aTempo && giorni.every((x) => x.peso === giorni[0].peso) ? g.reps : g.peso))} colore={COLORI.principale} />
       <span className="text-xs text-muted" aria-hidden="true">{aperta ? '▲' : '▼'}</span>
     </button>
   );

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { locale, tr } from './lingua';
-import { durataEmom, leggiMiniSerie, RP_PREDEFINITO, testoReps, type GruppoSerie, type SerieDaFare } from './serie';
+import { durataEmom, leggiMiniSerie, RP_PREDEFINITO, testoReps, testoTempo, testoTempoObiettivo, type GruppoSerie, type SerieDaFare } from './serie';
 
 // Pezzi grafici per leggere le serie a colpo d'occhio, nello stile di Liftio:
 // - la barra del programma (Serie · Ripetizioni · Recupero) in cima a ogni esercizio;
@@ -167,10 +167,12 @@ export function TabellaSerie({
   children,
   primaColonna = '#',
   conAzioni = false,
+  aTempo = false,
 }: {
   children: ReactNode;
   primaColonna?: string;
   conAzioni?: boolean;
+  aTempo?: boolean; // plank e simili: la colonna è il tempo, non le reps
 }) {
   return (
     <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
@@ -180,7 +182,7 @@ export function TabellaSerie({
       >
         <span className="py-2 text-center">{primaColonna}</span>
         <span className="py-2 pl-1">{tr('Peso', 'Weight')}</span>
-        <span className="py-2 pl-1">{tr('Reps', 'Reps')}</span>
+        <span className="py-2 pl-1">{aTempo ? tr('Tempo', 'Time') : tr('Reps', 'Reps')}</span>
         {conAzioni && <span />}
       </div>
       <ul className="divide-y divide-line">{children}</ul>
@@ -190,7 +192,7 @@ export function TabellaSerie({
 
 // Le tre celle di una riga (numero, peso, ripetizioni): uguali per le righe correggibili e per quelle solo da leggere.
 // Le serie record hanno il numero dorato e la stella accanto al peso.
-export function CelleSerie({ prima, kg, reps, record = false }: { prima: string; kg: string; reps: number; record?: boolean }) {
+export function CelleSerie({ prima, kg, reps, record = false, aTempo = false }: { prima: string; kg: string; reps: number; record?: boolean; aTempo?: boolean }) {
   return (
     <>
       <span className="flex justify-center py-2.5">
@@ -212,19 +214,19 @@ export function CelleSerie({ prima, kg, reps, record = false }: { prima: string;
         )}
       </span>
       <span className="py-2.5 pl-1 text-lg font-extrabold text-ink tabular-nums">
-        <span className="mr-0.5 text-xs font-bold text-muted">×</span>
-        {reps}
+        {!aTempo && <span className="mr-0.5 text-xs font-bold text-muted">×</span>}
+        {aTempo ? testoTempo(reps) : reps}
       </span>
     </>
   );
 }
 
 // Riga solo da leggere (storico del trainer, storico pesi generale).
-export function RigaSerie({ prima, kg, reps, nota, record }: { prima: string; kg: string; reps: number; nota?: string | null; record?: boolean }) {
+export function RigaSerie({ prima, kg, reps, nota, record, aTempo }: { prima: string; kg: string; reps: number; nota?: string | null; record?: boolean; aTempo?: boolean }) {
   return (
     <li className={record ? 'bg-accent-soft/40' : ''}>
       <div className={`grid ${colonneSerie(false)} items-center`}>
-        <CelleSerie prima={prima} kg={kg} reps={reps} record={record} />
+        <CelleSerie prima={prima} kg={kg} reps={reps} record={record} aTempo={aTempo} />
       </div>
       {nota && <p className="border-t border-line px-3 py-2 text-xs text-muted italic">“{nota}”</p>}
     </li>
@@ -267,6 +269,7 @@ export function MedagliaRecord({ quanti }: { quanti: number }) {
 
 // Breve spiegazione sotto la riga per le serie "speciali", così non serve cercare la legenda.
 function sottotitoloSerie(s: SerieDaFare): string | null {
+  if (s.aTempo) return s.reps == null ? tr('tieni il più possibile', 'hold as long as you can') : null;
   if (s.totale) {
     const pausa = s.rpSecondi ?? 15;
     return tr(`peso da ${s.reps} RM: a cedimento, poi ${pausa}s di pausa e ancora, finché arrivi a ${s.totale}`, `load for ${s.reps} RM: to failure, rest ${pausa}s and go again until you reach ${s.totale}`);
@@ -312,7 +315,9 @@ export function ElencoSerie({
         // "6-9 reps", "10 reps + max", "8 reps + rp 15s", "5+5+5+5 reps", "Max ripetizioni"
         const cluster = s.cluster != null && s.cluster >= 2 && s.reps != null;
         const { base, tecnica } = dividiTecnica(testoReps(s.reps, s.repsMax, s.piuMax, s.rpSecondi, s.cluster));
-        const reps = s.totale
+        const reps = s.aTempo
+          ? testoTempoObiettivo(s.reps, s.repsMax)
+          : s.totale
           ? tr(`Cluster · ${s.totale} reps in totale`, `Cluster · ${s.totale} total reps`)
           : s.reps == null
             ? tr('Max ripetizioni', 'Max reps')
@@ -343,7 +348,11 @@ export function ElencoSerie({
               {mini && <span className="mt-0.5 block text-xs leading-snug text-soft tabular-nums">{tr(`${mini.join(' + ')} · ${mini.length} mini-serie`, `${mini.join(' + ')} · ${mini.length} mini-sets`)}</span>}
             </span>
             <span className={`text-right text-sm font-bold tabular-nums ${fatta ? 'text-success' : 'text-muted'}`}>
-              {fatta ? `${numero(fatta.pesoUsato)} kg × ${fatta.repsFatte}` : senzaRecupero ? (dopoSuperset ?? tr('poi subito', 'then go')) : poiRecupero(s.recuperoSecondi)}
+              {fatta
+                ? s.aTempo
+                  ? `${fatta.pesoUsato > 0 ? `${numero(fatta.pesoUsato)} kg · ` : ''}${testoTempo(fatta.repsFatte)}`
+                  : `${numero(fatta.pesoUsato)} kg × ${fatta.repsFatte}`
+                : senzaRecupero ? (dopoSuperset ?? tr('poi subito', 'then go')) : poiRecupero(s.recuperoSecondi)}
             </span>
           </li>
         );

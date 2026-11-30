@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Esercizio, EsercizioConStorico, getSchede, getSchedeArchiviate, getStoricoScheda, RegistroAllenamento, StoricoScheda } from './api';
 import { locale, tr } from './lingua';
-import { riassuntoSerie } from './serie';
+import { riassuntoSerie, testoTempo } from './serie';
 
 // Mentre il trainer crea (o modifica) una scheda, vede le schede di prima del cliente con cosa ha fatto:
 // pannello affiancato (a destra su computer, dal basso su telefono) e una riga sotto ogni esercizio.
@@ -22,10 +22,11 @@ export interface Andamento {
   ultimo: { peso: number; reps: number };
   ultimaVolta: string; // "80×7, 70×10"
   corpoLibero: boolean; // sempre peso 0: si confrontano le reps
+  aTempo: boolean; // plank e simili: le "reps" sono secondi
 }
 
 // Dalle serie registrate: primo giorno, ultimo giorno e quante volte. null = mai fatto.
-export function andamento(registri: RegistroAllenamento[]): Andamento | null {
+export function andamento(registri: RegistroAllenamento[], aTempo = false): Andamento | null {
   if (registri.length === 0) return null;
   const giorni = new Map<string, RegistroAllenamento[]>();
   for (const r of [...registri].sort((a, b) => +new Date(a.data) - +new Date(b.data))) {
@@ -33,7 +34,7 @@ export function andamento(registri: RegistroAllenamento[]): Andamento | null {
     giorni.set(g, [...(giorni.get(g) || []), r]);
   }
   const elenco = [...giorni.values()];
-  const corpoLibero = registri.every((r) => r.pesoUsato === 0);
+  const corpoLibero = aTempo || registri.every((r) => r.pesoUsato === 0);
   // la serie "migliore" del giorno: più peso (a parità più reps); a corpo libero più reps
   const migliore = (serie: RegistroAllenamento[]) =>
     serie.reduce((m, r) => (corpoLibero ? r.repsFatte > m.repsFatte : r.pesoUsato > m.pesoUsato || (r.pesoUsato === m.pesoUsato && r.repsFatte > m.repsFatte)) ? r : m);
@@ -43,8 +44,11 @@ export function andamento(registri: RegistroAllenamento[]): Andamento | null {
     volte: elenco.length,
     primo: { peso: p.pesoUsato, reps: p.repsFatte },
     ultimo: { peso: u.pesoUsato, reps: u.repsFatte },
-    ultimaVolta: elenco[elenco.length - 1].map((r) => (corpoLibero ? `${r.repsFatte}` : `${numero(r.pesoUsato)}×${r.repsFatte}`)).join(', '),
+    ultimaVolta: elenco[elenco.length - 1]
+      .map((r) => (aTempo ? `${r.pesoUsato > 0 ? `${numero(r.pesoUsato)} kg ` : ''}${testoTempo(r.repsFatte)}` : corpoLibero ? `${r.repsFatte}` : `${numero(r.pesoUsato)}×${r.repsFatte}`))
+      .join(', '),
     corpoLibero,
+    aTempo,
   };
 }
 
@@ -56,6 +60,11 @@ export function testoAndamento(a: Andamento): { testo: string; segno: 'su' | 'gi
   const a2 = a.corpoLibero ? a.ultimo.reps : a.ultimo.peso;
   const unita = a.corpoLibero ? 'reps' : 'kg';
   const diff = Math.round((a2 - da) * 100) / 100;
+  if (a.aTempo) {
+    if (a.volte === 1) return { testo: testoTempo(a2), segno: 'fermo' };
+    if (diff === 0) return { testo: tr(`sempre ${testoTempo(a2)}`, `always ${testoTempo(a2)}`), segno: 'fermo' };
+    return { testo: `${testoTempo(da)} → ${testoTempo(a2)} (${diff > 0 ? '+' : '−'}${Math.abs(diff)} s)`, segno: diff > 0 ? 'su' : 'giu' };
+  }
   if (a.volte === 1) return { testo: a.corpoLibero ? `${a2} reps` : `${numero(a2)} kg × ${a.ultimo.reps}`, segno: 'fermo' };
   if (diff === 0) return { testo: tr(`sempre ${numero(a2)} ${unita}`, `always ${numero(a2)} ${unita}`), segno: 'fermo' };
   return { testo: `${numero(da)} → ${numero(a2)} ${unita} (${diff > 0 ? '+' : ''}${numero(diff)})`, segno: diff > 0 ? 'su' : 'giu' };
@@ -132,7 +141,7 @@ export function RigaPrecedente({ nome, schede, onUsa }: { nome: string; schede: 
   const { es, scheda } = trovato;
   return (
     <div className="mt-1.5 rounded-lg bg-accent-soft px-3 py-2 text-xs leading-relaxed text-soft" data-riga-precedente="trovato">
-      <span className="font-semibold text-accent-strong">{nomeCorto(scheda.nome)}:</span> {riassuntoSerie(es)} · <Andamento a={andamento(es.registri)} />{' '}
+      <span className="font-semibold text-accent-strong">{nomeCorto(scheda.nome)}:</span> {riassuntoSerie(es)} · <Andamento a={andamento(es.registri, !!es.aTempo)} />{' '}
       <button type="button" className="btn-link ml-1 min-h-0 text-xs font-semibold" onClick={() => onUsa(es)}>
         {tr('usa come prima', 'use as before')}
       </button>
@@ -221,7 +230,7 @@ export function PannelloSchedaPrecedente({
                       </p>
                       <p className="text-xs text-accent-strong">{riassuntoSerie(es)}</p>
                       <p className="text-xs leading-relaxed">
-                        <Andamento a={andamento(es.registri)} />
+                        <Andamento a={andamento(es.registri, !!es.aTempo)} />
                       </p>
                     </div>
                     <button

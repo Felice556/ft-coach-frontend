@@ -2,6 +2,7 @@
 // Funzioni "pure" (niente React): così si possono testare facilmente.
 import type { RegistroAllenamento } from './api';
 import { locale, tr } from './lingua';
+import { testoTempo } from './serie';
 
 export interface MiglioreDelGiorno {
   chiave: string; // giorno, per raggruppare (es. "Mon Oct 19 2026")
@@ -58,18 +59,20 @@ export function variazione(giorni: MiglioreDelGiorno[]): Variazione | null {
 const numero = (n: number) => n.toLocaleString(locale, { maximumFractionDigits: 2 });
 
 // Testo breve e chiaro della variazione: "+5 kg dal 28/09", "+2 ripetizioni dal 28/09", "Stabile dal 28/09".
-export function testoVariazione(v: Variazione): string {
+export function testoVariazione(v: Variazione, aTempo = false): string {
   const dal = tr(`dal ${v.dal}`, `since ${v.dal}`);
   if (v.kg !== 0) return `${v.kg > 0 ? '+' : '−'}${numero(Math.abs(v.kg))} kg ${dal}`;
   if (v.reps !== 0) {
     const n = Math.abs(v.reps);
+    if (aTempo) return `${v.reps > 0 ? '+' : '−'}${n} s ${dal}`; // a tempo le "reps" sono secondi
     return `${v.reps > 0 ? '+' : '−'}${n} ${n === 1 ? tr('ripetizione', 'rep') : tr('ripetizioni', 'reps')} ${dal}`;
   }
   return tr(`Stabile dal ${v.dal}`, `Steady since ${v.dal}`);
 }
 
 // "62,5 kg × 8"
-export const testoSerie = (s: { peso: number; reps: number }) => `${numero(s.peso)} kg × ${s.reps}`;
+export const testoSerie = (s: { peso: number; reps: number }, aTempo = false) =>
+  aTempo ? `${s.peso > 0 ? `${numero(s.peso)} kg · ` : ''}${testoTempo(s.reps)}` : `${numero(s.peso)} kg × ${s.reps}`;
 
 // Le serie raggruppate per giorno, dal giorno più recente; dentro il giorno, in ordine di esecuzione.
 export function seriePerGiorno(storico: RegistroAllenamento[]) {

@@ -11,6 +11,7 @@ export interface EsercizioNelloStorico {
   giorni: number; // in quanti giorni diversi è stato fatto
   ultimaData: string;
   record: SerieStorico; // più peso, a parità più ripetizioni
+  aTempo: boolean; // l'ultima volta era a tempo (plank e simili)
 }
 
 // Minuscolo, senza accenti e con gli spazi in più tolti.
@@ -38,6 +39,7 @@ export function raggruppaPerEsercizio(serie: SerieStorico[]): EsercizioNelloStor
         giorni: new Set(elenco.map((s) => new Date(s.data).toDateString())).size,
         ultimaData: ultima.data,
         record,
+        aTempo: !!ultima.aTempo,
       };
     })
     .sort((a, b) => new Date(b.ultimaData).getTime() - new Date(a.ultimaData).getTime());

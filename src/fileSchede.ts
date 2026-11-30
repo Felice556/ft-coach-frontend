@@ -41,6 +41,7 @@ function leggiEsercizio(e: any, dove: string): EsercizioDaCreare {
     cluster: cl(e.cluster),
     emomSecondi,
     clusterTotale,
+    aTempo: e.aTempo === true && emomSecondi == null && clusterTotale == null,
     recuperoSecondi: recupero,
     collegamento: null,
     serieExtra: (emomSecondi != null || clusterTotale != null ? [] : extra).map((x: any) => {

@@ -52,6 +52,8 @@ export interface Esercizio {
   emomSecondi?: number | null; // EMOM: un giro ogni N secondi; serieTarget = giri (null = esercizio normale)
   // Cluster a totale: peso da repsTarget RM, a cedimento e poi pause da rpSecondi finché si arriva a clusterTotale reps
   clusterTotale?: number | null;
+  // A tempo (plank e simili): repsTarget/repsMax sono secondi e il cliente registra i secondi
+  aTempo?: boolean;
   recuperoSecondi: number;
   schedaId: number;
   serieExtra: SerieExtra[];
@@ -663,6 +665,7 @@ export function getStorico(esercizioId: number) {
 // con il nome dell'esercizio e della scheda. L'app le raggruppa per nome dell'esercizio.
 export interface SerieStorico extends RegistroAllenamento {
   nomeEsercizio: string;
+  aTempo?: boolean; // plank e simili: repsFatte = secondi
   schedaId: number;
   nomeScheda: string;
 }

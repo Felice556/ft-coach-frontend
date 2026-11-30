@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getStoricoScheda, RegistroAllenamento, StoricoScheda } from './api';
 import ProgressoChart from './ProgressoChart';
-import { riassuntoSerie } from './serie';
+import { riassuntoSerie, testoTempo } from './serie';
 import { locale, tr } from './lingua';
 import { IntestazioneGiorno, RigaSerie, TabellaSerie } from './VisteSerie';
 import { recordPerGiorno, serieRecord, volume } from './calcoloProgressi';
@@ -27,11 +27,11 @@ const dataCorta = (iso: string) =>
 const kg = (n: number) => n.toLocaleString(locale, { maximumFractionDigits: 2 });
 
 // Serie di un giorno in tabella: Serie · Peso · Ripetizioni (con la nota del cliente sotto la serie)
-function Serie({ serie, record }: { serie: RegistroAllenamento[]; record?: Set<number> }) {
+function Serie({ serie, record, aTempo = false }: { serie: RegistroAllenamento[]; record?: Set<number>; aTempo?: boolean }) {
   return (
-    <TabellaSerie>
+    <TabellaSerie aTempo={aTempo}>
       {serie.map((s, i) => (
-        <RigaSerie key={s.id} prima={String(i + 1)} kg={kg(s.pesoUsato)} reps={s.repsFatte} nota={s.nota} record={record?.has(s.id)} />
+        <RigaSerie key={s.id} prima={String(i + 1)} kg={kg(s.pesoUsato)} reps={s.repsFatte} nota={s.nota} record={record?.has(s.id)} aTempo={aTempo} />
       ))}
     </TabellaSerie>
   );
@@ -65,7 +65,7 @@ export default function StoricoCliente({ schedaId, vistaIniziale = 'esercizi', g
   // Vista "per allenamento": un elemento per giorno, dal più recente, con gli esercizi di quel giorno.
   const giorni = useMemo(() => {
     if (!dati) return [];
-    const mappa = new Map<string, { data: string; esercizi: { nome: string; serie: RegistroAllenamento[] }[] }>();
+    const mappa = new Map<string, { data: string; esercizi: { nome: string; serie: RegistroAllenamento[]; aTempo: boolean }[] }>();
     for (const es of dati.esercizi) {
       for (const r of es.registri) {
         const k = chiaveGiorno(r.data);
@@ -73,7 +73,7 @@ export default function StoricoCliente({ schedaId, vistaIniziale = 'esercizi', g
         const giorno = mappa.get(k)!;
         let voce = giorno.esercizi.find((x) => x.nome === es.nome);
         if (!voce) {
-          voce = { nome: es.nome, serie: [] };
+          voce = { nome: es.nome, serie: [], aTempo: !!es.aTempo };
           giorno.esercizi.push(voce);
         }
         voce.serie.push(r);
@@ -81,7 +81,7 @@ export default function StoricoCliente({ schedaId, vistaIniziale = 'esercizi', g
     }
     return [...mappa.entries()]
       .map(([chiave, g]) => {
-        const tutte = g.esercizi.flatMap((e) => e.serie);
+        const tutte = g.esercizi.filter((e) => !e.aTempo).flatMap((e) => e.serie); // i secondi non fanno volume
         return {
           chiave,
           ...g,
@@ -154,7 +154,11 @@ export default function StoricoCliente({ schedaId, vistaIniziale = 'esercizi', g
             const mostrati = tuttiIGiorni[es.id] ? elenco : elenco.slice(0, 6);
             const recordSerie = serieRecord(es.registri);
             const recordGiorni = recordPerGiorno(es.registri);
-            const migliore = es.registri.reduce<RegistroAllenamento | null>((m, r) => (!m || r.pesoUsato > m.pesoUsato ? r : m), null);
+            // a tempo conta chi ha tenuto di più (a parità di peso), altrimenti il peso più alto
+            const migliore = es.registri.reduce<RegistroAllenamento | null>(
+              (m, r) => (!m || r.pesoUsato > m.pesoUsato || (es.aTempo && r.pesoUsato === m.pesoUsato && r.repsFatte > m.repsFatte) ? r : m),
+              null,
+            );
             return (
               <article key={es.id} className="card space-y-4">
                 <header>
@@ -167,7 +171,7 @@ export default function StoricoCliente({ schedaId, vistaIniziale = 'esercizi', g
                   <p className="mt-0.5 text-sm text-soft">{tr('Programma', 'Plan')}: {riassuntoSerie(es)}</p>
                   {migliore && (
                     <p className="mt-1 text-sm text-muted">
-                      {tr('Record', 'Best')}: <span className="font-bold text-ink">{kg(migliore.pesoUsato)} kg × {migliore.repsFatte}</span> ·{' '}
+                      {tr('Record', 'Best')}: <span className="font-bold text-ink">{es.aTempo ? `${migliore.pesoUsato > 0 ? `${kg(migliore.pesoUsato)} kg · ` : ''}${testoTempo(migliore.repsFatte)}` : `${kg(migliore.pesoUsato)} kg × ${migliore.repsFatte}`}</span> ·{' '}
                       {dataCorta(migliore.data)} · {perGiorno.size} {perGiorno.size === 1 ? tr('allenamento', 'workout') : tr('allenamenti', 'workouts')}
                     </p>
                   )}
@@ -186,7 +190,7 @@ export default function StoricoCliente({ schedaId, vistaIniziale = 'esercizi', g
                             volumeKg={volume(serie)}
                             record={recordGiorni.get(chiaveGiorno(serie[0].data)) ?? 0}
                           />
-                          <Serie serie={serie} record={recordSerie} />
+                          <Serie serie={serie} record={recordSerie} aTempo={!!es.aTempo} />
                         </li>
                       ))}
                     </ul>
@@ -232,7 +236,7 @@ export default function StoricoCliente({ schedaId, vistaIniziale = 'esercizi', g
                       {g.esercizi.map((e) => (
                         <div key={e.nome} className="space-y-2">
                           <p className="font-semibold">{e.nome}</p>
-                          <Serie serie={e.serie} />
+                          <Serie serie={e.serie} aTempo={e.aTempo} />
                         </div>
                       ))}
                     </div>

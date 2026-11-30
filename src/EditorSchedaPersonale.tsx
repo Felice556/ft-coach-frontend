@@ -127,6 +127,7 @@ export default function EditorSchedaPersonale({ scheda, onSalvata, onChiudi }: {
         videoUrl: o?.videoUrl || undefined,
         emomSecondi: emom,
         clusterTotale: o?.clusterTotale ?? null,
+        aTempo: o?.aTempo ?? false,
         collegamento: r.collegamento || null,
       });
     }

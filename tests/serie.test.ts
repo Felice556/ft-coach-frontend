@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Esercizio } from '../src/api';
-import { durataEmom, gruppiSerie, leggiMiniSerie, leggiReps, pianoSerie, riassuntoSerie, testoRecupero, testoReps } from '../src/serie';
+import { durataEmom, gruppiSerie, leggiMiniSerie, testoTempo, testoTempoObiettivo, leggiReps, pianoSerie, riassuntoSerie, testoRecupero, testoReps } from '../src/serie';
 
 const esercizio = (dati: Partial<Esercizio>) =>
   ({ id: 1, nome: 'Panca', serieTarget: 3, repsTarget: 10, repsMax: null, recuperoSecondi: 90, serieExtra: [], ...dati }) as Esercizio;
@@ -152,5 +152,21 @@ describe('Cluster a totale', () => {
     expect(leggiMiniSerie('12 + 6 · spalla ok')).toEqual([12, 6]);
     expect(leggiMiniSerie('fastidio alla spalla')).toBeNull();
     expect(leggiMiniSerie('12')).toBeNull();
+  });
+});
+
+describe('Esercizi a tempo', () => {
+  it('tempo scritto bene: secondi, minuti, intervalli e Max', () => {
+    expect(testoTempo(45)).toBe('45 s');
+    expect(testoTempo(75)).toBe('1:15');
+    expect(testoTempoObiettivo(30, 45)).toBe('30-45 s');
+    expect(testoTempoObiettivo(45, 90)).toBe('0:45-1:30');
+    expect(testoTempoObiettivo(60)).toBe('1:00');
+    expect(testoTempoObiettivo(null)).toBe('Max tempo');
+  });
+  it('il riassunto e le serie da fare sanno che è a tempo', () => {
+    const es = esercizio({ serieTarget: 3, repsTarget: 30, repsMax: 45, aTempo: true });
+    expect(riassuntoSerie(es)).toBe('3 × 30-45 s');
+    expect(pianoSerie(es)[0].aTempo).toBe(true);
   });
 });

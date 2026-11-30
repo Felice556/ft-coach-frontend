@@ -13,7 +13,24 @@ export interface SerieDaFare {
   nota: string | null;
   aggiunta: boolean; // true = serie aggiunta dal trainer dopo quelle normali
   totale?: number | null; // cluster a totale: reps da raggiungere (reps = il peso di riferimento in RM)
+  aTempo?: boolean; // reps e repsMax sono secondi (plank e simili)
 }
+
+// ---- Esercizi a tempo: i secondi scritti bene ----
+// 45 → "45 s", 75 → "1:15", 600 → "10:00"
+export function testoTempo(secondi: number): string {
+  if (secondi < 60) return `${secondi} s`;
+  return `${Math.floor(secondi / 60)}:${String(secondi % 60).padStart(2, '0')}`;
+}
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+// Obiettivo: "30-45 s", "0:45-1:30", "1:00", "Max tempo"
+export function testoTempoObiettivo(min: number | null | undefined, max?: number | null): string {
+  if (min == null) return tr('Max tempo', 'Max time');
+  if (max != null && max > min) return max < 60 ? `${min}-${max} s` : `${mmss(min)}-${mmss(max)}`;
+  return testoTempo(min);
+}
+// Una serie fatta: "1:15" se a tempo, altrimenti le reps
+export const testoFatto = (n: number, aTempo?: boolean) => (aTempo ? testoTempo(n) : String(n));
 
 // Come mostrare le ripetizioni: "10", "6-9", "Max", con il drop set "6-9 + max",
 // con il rest-pause "6-9 + rp 15s" (15 = secondi di pausa), il cluster "5+5+5+5 + pausa 10s".
@@ -124,6 +141,7 @@ export function pianoSerie(es: Esercizio): SerieDaFare[] {
     nota: null,
     aggiunta: false,
     totale: es.clusterTotale ?? null,
+    aTempo: !!es.aTempo,
   }));
   const aggiunte: SerieDaFare[] = (es.serieExtra || []).map((s, i) => ({
     numero: es.serieTarget + i + 1,
@@ -135,6 +153,7 @@ export function pianoSerie(es: Esercizio): SerieDaFare[] {
     recuperoSecondi: s.recuperoSecondi,
     nota: s.nota || null,
     aggiunta: true,
+    aTempo: !!es.aTempo,
   }));
   return [...normali, ...aggiunte];
 }
@@ -165,6 +184,9 @@ export function riassuntoSerie(es: Esercizio): string {
   if (es.emomSecondi) return `EMOM ${durataEmom(es.serieTarget, es.emomSecondi)}: ${es.serieTarget} × ${es.repsTarget ?? 'Max'} (${es.emomSecondi} s)`;
   // Cluster a totale: "2 × cluster 30 tot (12 RM, pausa 15 s)"
   if (es.clusterTotale) return `${es.serieTarget} × cluster ${es.clusterTotale} tot (${es.repsTarget} RM, ${tr('pausa', 'rest')} ${es.rpSecondi ?? PAUSA_CLUSTER_TOTALE} s)`;
+  // A tempo: "3 × 30-45 s" (+ "1 × Max tempo")
+  if (es.aTempo)
+    return [`${es.serieTarget} × ${testoTempoObiettivo(es.repsTarget, es.repsMax)}`, ...(es.serieExtra || []).map((s) => `1 × ${testoTempoObiettivo(s.reps, s.repsMax)}`)].join(' + ');
   const parti = [`${es.serieTarget} × ${testoReps(es.repsTarget, es.repsMax, es.piuMax, es.rpSecondi, es.cluster)}`];
   for (const s of es.serieExtra || []) parti.push(`1 × ${testoReps(s.reps, s.repsMax, s.piuMax, s.rpSecondi, s.cluster)}`);
   return parti.join(' + ');

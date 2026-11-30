@@ -31,7 +31,8 @@ import EditorSchedaPersonale from './EditorSchedaPersonale';
 import ProgrammiInArrivo from './ProgrammiInArrivo';
 import { SceltaFatica } from './FeedbackCliente';
 import { gruppiCollegati, prossimoPasso, sigla } from './collegamenti';
-import { leggiMiniSerie, pianoSerie, repsTotali, testoReps, testoRecupero, SerieDaFare } from './serie';
+import { leggiMiniSerie, pianoSerie, repsTotali, testoReps, testoRecupero, testoTempo, testoTempoObiettivo, SerieDaFare } from './serie';
+import { CampoTempo } from './TempoSerie';
 import { PannelloClusterTotale } from './ClusterTotale';
 import { ChiediGuardaNote } from './RichiestaNote';
 import {
@@ -204,9 +205,10 @@ interface SerieRigaProps {
   record?: boolean; // serie che ha battuto il proprio meglio: numero dorato e stella
   onModificata: (nuova: RegistroAllenamento) => void;
   onEliminata: (id: number) => void;
+  aTempo?: boolean; // plank e simili: "reps" = secondi
 }
 
-function SerieRiga({ serie, etichetta, prima, record = false, onModificata, onEliminata }: SerieRigaProps) {
+function SerieRiga({ serie, etichetta, prima, record = false, onModificata, onEliminata, aTempo = false }: SerieRigaProps) {
   // 'vista' → riga normale; 'modifica' → campi aperti; 'conferma' → chiede conferma prima di eliminare.
   const [modalita, setModalita] = useState<'vista' | 'modifica' | 'conferma'>('vista');
   const [kg, setKg] = useState(scriviNumero(serie.pesoUsato));
@@ -270,7 +272,7 @@ function SerieRiga({ serie, etichetta, prima, record = false, onModificata, onEl
         <p className="text-xs font-semibold tracking-wide text-accent-strong uppercase">{tr('Modifica', 'Edit')} · {etichetta}</p>
         <div className="grid grid-cols-2 gap-3">
           <Stepper etichetta="Kg" valore={kg} passo={2.5} minimo={0} decimali compatto onChange={setKg} />
-          <Stepper etichetta="Reps" valore={reps} passo={1} minimo={1} decimali={false} compatto onChange={setReps} />
+          <Stepper etichetta={aTempo ? tr('Secondi', 'Seconds') : 'Reps'} valore={reps} passo={aTempo ? 5 : 1} minimo={1} decimali={false} compatto onChange={setReps} />
         </div>
         <input
           className="input"
@@ -296,8 +298,8 @@ function SerieRiga({ serie, etichetta, prima, record = false, onModificata, onEl
   return (
     <li className={record ? 'bg-accent-soft/40' : ''}>
       {/* Riga della tabella: numero · peso · ripetizioni · correggi/elimina */}
-      <div className={`grid ${colonneSerie(true)} items-center`} aria-label={`${etichetta}: ${scriviNumero(serie.pesoUsato)} kg × ${serie.repsFatte}`}>
-        <CelleSerie prima={prima} kg={scriviNumero(serie.pesoUsato)} reps={serie.repsFatte} record={record} />
+      <div className={`grid ${colonneSerie(true)} items-center`} aria-label={`${etichetta}: ${scriviNumero(serie.pesoUsato)} kg ${aTempo ? testoTempo(serie.repsFatte) : `× ${serie.repsFatte}`}`}>
+        <CelleSerie prima={prima} kg={scriviNumero(serie.pesoUsato)} reps={serie.repsFatte} record={record} aTempo={aTempo} />
         <span className="flex items-center justify-center gap-0.5 self-stretch border-l border-line px-0.5">
         {modalita === 'conferma' ? (
           <>
@@ -881,7 +883,12 @@ export default function ClienteDashboard() {
       return false;
     }
     if (!valoriValidi(peso[es.id] || '', forza ? String(forza.reps) : reps[es.id] || '')) {
-      setErroreEsercizio({ id: es.id, testo: tr('Inserisci peso (anche 0 per il corpo libero) e ripetizioni', 'Enter weight (even 0 for bodyweight) and reps') });
+      setErroreEsercizio({
+        id: es.id,
+        testo: es.aTempo
+          ? tr('Inserisci quanto hai tenuto (minuti e secondi) e il peso, anche 0', 'Enter how long you held it (minutes and seconds) and the weight, even 0')
+          : tr('Inserisci peso (anche 0 per il corpo libero) e ripetizioni', 'Enter weight (even 0 for bodyweight) and reps'),
+      });
       return false;
     }
     const kg = leggiNumero(peso[es.id] || '');
@@ -972,7 +979,7 @@ export default function ClienteDashboard() {
       const previste = pianoSerie(es).length;
       serieTotali += previste;
       serieFatte += Math.min(previste, diOggi.length);
-      volume += diOggi.reduce((acc, x) => acc + x.pesoUsato * x.repsFatte, 0);
+      if (!es.aTempo) volume += diOggi.reduce((acc, x) => acc + x.pesoUsato * x.repsFatte, 0); // i secondi non fanno volume
       for (const x of storico) {
         const d = new Date(x.data);
         if (!ultimaData || d > ultimaData) ultimaData = d;
@@ -1514,12 +1521,13 @@ export default function ClienteDashboard() {
                     <div>
                       <p className="label">{tr('Serie di oggi', 'Today’s sets')}</p>
                       <p className="-mt-1 mb-2 text-xs text-muted">{tr('Tocca la matita per correggere peso, ripetizioni o nota.', 'Tap the pencil to correct weight, reps or note.')}</p>
-                      <TabellaSerie conAzioni>
+                      <TabellaSerie conAzioni aTempo={!!es.aTempo}>
                         {storico
                           .filter((x) => eOggi(x.data))
                           .map((s, i) => (
                             <SerieRiga
                               key={s.id}
+                              aTempo={!!es.aTempo}
                               serie={s}
                               etichetta={tr(`Serie ${i + 1}`, `Set ${i + 1}`)}
                               prima={String(i + 1)}
@@ -1551,7 +1559,9 @@ export default function ClienteDashboard() {
                         <p className="rounded-xl bg-surface-2 px-4 py-3 text-sm text-muted">
                           {tr('Ultima volta', 'Last time')}:{' '}
                           <span className="font-semibold text-soft">
-                            {scriviNumero(ultimaVolta.pesoUsato)} kg × {ultimaVolta.repsFatte}
+                            {es.aTempo
+                              ? `${ultimaVolta.pesoUsato > 0 ? `${scriviNumero(ultimaVolta.pesoUsato)} kg · ` : ''}${testoTempo(ultimaVolta.repsFatte)}`
+                              : `${scriviNumero(ultimaVolta.pesoUsato)} kg × ${ultimaVolta.repsFatte}`}
                           </span>{' '}
                           · {new Date(ultimaVolta.data).toLocaleDateString(locale, { day: '2-digit', month: '2-digit' })}
                         </p>
@@ -1562,6 +1572,7 @@ export default function ClienteDashboard() {
                         storico={storico}
                         aperta={progressiAperti === es.id}
                         onApri={() => setProgressiAperti(progressiAperti === es.id ? null : es.id)}
+                        aTempo={!!es.aTempo}
                       />
 
                       {/* L'ultima nota che il cliente ha scritto le volte scorse: utile da rileggere prima di iniziare */}
@@ -1581,7 +1592,14 @@ export default function ClienteDashboard() {
                           decimali
                           onChange={(v) => setPeso((prev) => ({ ...prev, [es.id]: v }))}
                         />
-                        {!es.clusterTotale && <Stepper
+                        {es.aTempo && (
+                          <CampoTempo
+                            valore={reps[es.id] || ''}
+                            obiettivo={prossima ? testoTempoObiettivo(prossima.reps, prossima.repsMax) : ''}
+                            onChange={(v) => setReps((prev) => ({ ...prev, [es.id]: v }))}
+                          />
+                        )}
+                        {!es.clusterTotale && !es.aTempo && <Stepper
                           etichetta={tr('Ripetizioni', 'Reps')}
                           valore={reps[es.id] || ''}
                           passo={1}
@@ -1724,10 +1742,11 @@ export default function ClienteDashboard() {
                   {noteAperte === es.id && leMieNote.length > 0 && (
                     <div className="space-y-2 border-t border-line pt-4">
                       <p className="label">{tr(`Le tue note su ${es.nome}`, `Your notes on ${es.nome}`)}</p>
-                      <TabellaSerie conAzioni primaColonna={tr('Data', 'Date')}>
+                      <TabellaSerie conAzioni primaColonna={tr('Data', 'Date')} aTempo={!!es.aTempo}>
                         {leMieNote.map((r) => (
                           <SerieRiga
                             key={r.id}
+                            aTempo={!!es.aTempo}
                             serie={r}
                             etichetta={new Date(r.data).toLocaleDateString(locale, { day: '2-digit', month: '2-digit' })}
                             prima={new Date(r.data).toLocaleDateString(locale, { day: '2-digit', month: '2-digit' })}
@@ -1756,10 +1775,11 @@ export default function ClienteDashboard() {
                                   volumeKg={volumeSerie(giorno.serie)}
                                   record={record.get(giorno.chiave) ?? 0}
                                 />
-                                <TabellaSerie conAzioni>
+                                <TabellaSerie conAzioni aTempo={!!es.aTempo}>
                                   {giorno.serie.map((r, i) => (
                                     <SerieRiga
                                       key={r.id}
+                                      aTempo={!!es.aTempo}
                                       serie={r}
                                       etichetta={tr(`Serie ${i + 1}`, `Set ${i + 1}`)}
                                       prima={String(i + 1)}
