@@ -24,7 +24,6 @@ const ICONA = (
 // CLIENTE: "Guarda le mie note". Un tocco e il trainer lo vede sul suo nome, con un messaggio facoltativo.
 export function ChiediGuardaNote({ me, onAggiornato }: { me: Me; onAggiornato: (me: Me) => void }) {
   const id = useId();
-  const [messaggioAperto, setMessaggioAperto] = useState(false);
   const [messaggio, setMessaggio] = useState('');
   const [inInvio, setInInvio] = useState(false);
   const [errore, setErrore] = useState('');
@@ -37,7 +36,6 @@ export function ChiediGuardaNote({ me, onAggiornato }: { me: Me; onAggiornato: (
     try {
       onAggiornato(await azione());
       setMessaggio('');
-      setMessaggioAperto(false);
     } catch (err) {
       setErrore(err instanceof Error ? err.message : tr('Errore, riprova', 'Error, try again'));
     } finally {
@@ -73,35 +71,46 @@ export function ChiediGuardaNote({ me, onAggiornato }: { me: Me; onAggiornato: (
           <p className="text-sm text-muted">
             {me.noteVisteIl
               ? tr(`${trainer} ha guardato le tue note ${quandoBreve(me.noteVisteIl)}. Se ne hai scritte di nuove, chiediglielo di nuovo.`, `${trainer} looked at your notes ${quandoBreve(me.noteVisteIl)}. If you wrote new ones, ask again.`)
-              : tr(`Con un tocco ${trainer} vede che hai bisogno che le guardi.`, `With one tap ${trainer} sees you need them to look.`)}
+              : tr(`Scrivi cosa deve guardare: ${trainer} lo vede subito sul tuo nome.`, `Write what to look at: ${trainer} sees it right away next to your name.`)}
           </p>
         </div>
       </div>
-      {messaggioAperto && (
-        <div>
-          <label htmlFor={`${id}-msg`} className="label">{tr('Messaggio (facoltativo)', 'Message (optional)')}</label>
-          <textarea
-            id={`${id}-msg`}
-            className="input min-h-[72px] resize-y"
-            maxLength={300}
-            placeholder={tr('Es. "Guarda la nota sulla panca, mi fa male la spalla"', 'E.g. "Check my bench press note, my shoulder hurts"')}
-            value={messaggio}
-            onChange={(e) => setMessaggio(e.target.value)}
-          />
-          <p className="mt-1 text-right text-xs text-muted tabular-nums">{messaggio.length}/300</p>
-        </div>
-      )}
-      {errore && <p className="alert-error">{errore}</p>}
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <button type="button" className="btn-primary min-h-12 w-full sm:w-auto" disabled={inInvio} onClick={() => esegui(() => chiediGuardaNote(messaggio))}>
-          {inInvio ? tr('Invio…', 'Sending…') : tr(`Chiedi a ${trainer} di guardare le note`, `Ask ${trainer} to look at your notes`)}
-        </button>
-        {!messaggioAperto && (
-          <button type="button" className="btn-ghost min-h-12 w-full text-sm sm:w-auto" onClick={() => setMessaggioAperto(true)}>
-            {tr('+ Aggiungi un messaggio', '+ Add a message')}
-          </button>
-        )}
+      {/* Obbligatorio: il trainer deve sapere cosa guardare */}
+      <div>
+        <label htmlFor={`${id}-msg`} className="label">{tr('Cosa deve guardare?', 'What should they look at?')}</label>
+        <textarea
+          id={`${id}-msg`}
+          className="input min-h-[72px] resize-y"
+          maxLength={300}
+          aria-required="true"
+          aria-invalid={!!errore}
+          placeholder={tr('Es. "La nota sulla panca: mi fa male la spalla sinistra"', 'E.g. "My bench press note: my left shoulder hurts"')}
+          value={messaggio}
+          onChange={(e) => {
+            setMessaggio(e.target.value);
+            if (errore) setErrore('');
+          }}
+        />
+        <p className="mt-1 flex justify-between gap-2 text-xs text-muted">
+          <span>{tr('Scrivi l’esercizio o la nota e cosa ti serve.', 'Write the exercise or note and what you need.')}</span>
+          <span className="tabular-nums">{messaggio.length}/300</span>
+        </p>
       </div>
+      {errore && <p className="alert-error">{errore}</p>}
+      <button
+        type="button"
+        className="btn-primary min-h-12 w-full sm:w-auto"
+        disabled={inInvio}
+        onClick={() => {
+          if (messaggio.trim().length < 5) {
+            setErrore(tr(`Scrivi cosa deve guardare ${trainer} (almeno qualche parola)`, `Write what ${trainer} should look at (at least a few words)`));
+            return;
+          }
+          esegui(() => chiediGuardaNote(messaggio));
+        }}
+      >
+        {inInvio ? tr('Invio…', 'Sending…') : tr(`Chiedi a ${trainer} di guardare le note`, `Ask ${trainer} to look at your notes`)}
+      </button>
     </div>
   );
 }

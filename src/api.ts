@@ -290,9 +290,9 @@ export function getMe() {
   return apiFetch<Me>('/me');
 }
 
-// Il cliente chiede al suo trainer di guardare le note (messaggio facoltativo, max 300 caratteri).
-export function chiediGuardaNote(messaggio?: string) {
-  return apiFetch<Me>('/me/richiesta-note', { method: 'POST', body: JSON.stringify({ messaggio: messaggio?.trim() || null }) });
+// Il cliente chiede al suo trainer di guardare le note: deve scrivere cosa guardare (5-300 caratteri).
+export function chiediGuardaNote(messaggio: string) {
+  return apiFetch<Me>('/me/richiesta-note', { method: 'POST', body: JSON.stringify({ messaggio: messaggio.trim() }) });
 }
 export function annullaRichiestaNote() {
   return apiFetch<Me>('/me/richiesta-note', { method: 'DELETE' });
