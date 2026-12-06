@@ -59,6 +59,7 @@ import { locale, tr } from './lingua';
 import { BarraSezioni, ICONE, ricordaSezione, useIndirizzo } from './Sezioni';
 import CampoReps from './CampoReps';
 import RiordinoEsercizi from './RiordinoEsercizi';
+import { NotaSchedeTrainer } from './NotaSchede';
 import ImportaSchede from './ImportaSchede';
 import { ChipGruppo, Collegamento, RecuperoAssente, spiegaRecupero } from './EditorCollegamenti';
 
@@ -2186,6 +2187,17 @@ export default function TrainerDashboard() {
             <div key={clienteVisto}>
               {paginaCliente === 'schede' && (
                 <div className="space-y-6">
+                  {/* Nota generale sulle schede (es. scadenza): la vede anche il cliente */}
+                  <NotaSchedeTrainer
+                    key={clienteVisto}
+                    clienteId={clienteVisto}
+                    nomeCliente={nomeCliente(clienteVisto)}
+                    testo={clienti.find((c) => c.id === clienteVisto)?.notaSchede}
+                    aggiornataIl={clienti.find((c) => c.id === clienteVisto)?.notaSchedeIl}
+                    onSalvata={(notaSchede, notaSchedeIl) =>
+                      setClienti((prima) => prima.map((c) => (c.id === clienteVisto ? { ...c, notaSchede, notaSchedeIl } : c)))
+                    }
+                  />
                   <FeedbackCliente clienteId={clienteVisto} nomeCliente={nomeCliente(clienteVisto)} />
                   <button type="button" className="btn-secondary w-full sm:w-auto" onClick={() => setStoricoPesiDi(clienteVisto)}>
                     {tr('📈 Storico pesi (tutte le schede)', '📈 Weight history (all programmes)')}

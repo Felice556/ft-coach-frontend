@@ -285,6 +285,9 @@ export interface Me {
   richiestaNoteIl?: string | null;
   richiestaNoteTesto?: string | null;
   noteVisteIl?: string | null;
+  // Nota del trainer in cima alle schede (null = nessuna)
+  notaSchede?: string | null;
+  notaSchedeIl?: string | null;
 }
 export function getMe() {
   return apiFetch<Me>('/me');
@@ -414,6 +417,16 @@ export interface Cliente {
   emailConfermata?: boolean; // false = non ha ancora confermato l'email (forse è scritta male)
   richiestaNoteIl?: string | null; // il cliente chiede di guardare le sue note (null = nessuna richiesta)
   richiestaNoteTesto?: string | null;
+  notaSchede?: string | null; // nota del trainer in cima alle schede, la vede anche il cliente
+  notaSchedeIl?: string | null;
+}
+
+// Nota in cima alla sezione Schede di un cliente: testo vuoto la toglie.
+export function salvaNotaSchede(clienteId: number, testo: string) {
+  return apiFetch<{ id: number; notaSchede: string | null; notaSchedeIl: string | null }>(`/clienti/${clienteId}/nota-schede`, {
+    method: 'PUT',
+    body: JSON.stringify({ testo }),
+  });
 }
 
 // Il trainer ha guardato le note del cliente: la richiesta si chiude.

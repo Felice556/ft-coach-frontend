@@ -35,6 +35,7 @@ import { leggiMiniSerie, pianoSerie, repsTotali, testoReps, testoRecupero, testo
 import { CampoTempo } from './TempoSerie';
 import { PannelloClusterTotale } from './ClusterTotale';
 import { ChiediGuardaNote } from './RichiestaNote';
+import { NotaSchedeCliente } from './NotaSchede';
 import {
   impostaSuono,
   impostaVolume,
@@ -1125,6 +1126,7 @@ export default function ClienteDashboard() {
       <div className="space-y-4 pb-24 sm:pb-0">
         {barra}
         {errore && <p className="alert-error">{errore}</p>}
+        {me?.ruolo === 'CLIENTE' && me.trainer && <NotaSchedeCliente testo={me.notaSchede} />}
         <div className="card py-14 text-center">
           <span className="mb-4 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft text-accent-strong" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-7 w-7"><rect x="6" y="4" width="12" height="17" rx="2" /><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3" /></svg>
@@ -1264,6 +1266,8 @@ export default function ClienteDashboard() {
           </div>
           {storicoPesi && <StoricoPesi onChiudi={() => setStoricoPesi(false)} />}
           {oltreGratis && cartaPro}
+          {/* Nota del trainer sulle schede (es. "valide fino al 17/01") */}
+          {me?.ruolo === 'CLIENTE' && me.trainer && <NotaSchedeCliente testo={me.notaSchede} />}
           <div className="grid gap-4 md:grid-cols-2">
           {schede.map((scheda) => {
             const { serieFatte, serieTotali, ultimaData } = statoScheda(scheda);
