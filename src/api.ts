@@ -502,6 +502,12 @@ export function ripristinaScheda(id: number) {
   return apiFetch<void>(`/schede/${id}/ripristina`, { method: 'POST' });
 }
 
+// Il trainer mette in fila le schede attive di un cliente (frecce): tutti gli id nell'ordine nuovo.
+// È l'ordine in cui il cliente le vede nell'app.
+export function ordinaSchede(clienteId: number, ids: number[]) {
+  return apiFetch<void>('/schede/ordine', { method: 'PUT', body: JSON.stringify({ clienteId, ids }) });
+}
+
 export function getSchedeArchiviate() {
   return apiFetch<Scheda[]>('/schede?archiviate=1');
 }

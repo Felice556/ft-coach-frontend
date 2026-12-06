@@ -20,6 +20,7 @@ import {
   getSchedeArchiviate,
   eliminaSchedaDefinitivamente,
   getSchede,
+  ordinaSchede,
   getStorico,
   getPreset,
   creaPreset,
@@ -1150,6 +1151,28 @@ export default function TrainerDashboard() {
     }
   }
 
+  // Frecce su/giù sulle schede di un cliente: l'ordine nuovo è quello che vede il cliente.
+  // Si sposta subito sullo schermo; se il server rifiuta si torna come prima e si ricarica.
+  async function spostaScheda(clienteId: number, id: number, verso: -1 | 1) {
+    const delCliente = schede.filter((s) => s.clienteId === clienteId);
+    const i = delCliente.findIndex((s) => s.id === id);
+    const j = i + verso;
+    if (i < 0 || j < 0 || j >= delCliente.length) return;
+    const nuove = [...delCliente];
+    [nuove[i], nuove[j]] = [nuove[j], nuove[i]];
+    const prima = schede;
+    let k = 0;
+    setSchede(schede.map((s) => (s.clienteId === clienteId ? nuove[k++] : s)));
+    try {
+      setErrore('');
+      await ordinaSchede(clienteId, nuove.map((s) => s.id));
+    } catch (err) {
+      setSchede(prima);
+      setErrore(err instanceof Error ? err.message : tr('Ordine non salvato', 'Order not saved'));
+      await caricaSchede();
+    }
+  }
+
   async function handleRipristina(id: number) {
     try {
       setErrore('');
@@ -2173,19 +2196,46 @@ export default function TrainerDashboard() {
                     </p>
                   )}
                   <div className="grid gap-4 md:grid-cols-2">
-                    {schede.filter((sc) => sc.clienteId === clienteVisto).map((scheda) => (
+                    {schede.filter((sc) => sc.clienteId === clienteVisto).map((scheda, pos, delCliente) => (
                       <div key={scheda.id} className="card flex flex-col transition hover:shadow-md">
                         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+                          <div className="flex min-w-0 items-start gap-2">
+                          {/* Frecce: cambiano l'ordine in cui il cliente vede le schede */}
+                          {delCliente.length > 1 && (
+                            <div className="flex shrink-0 flex-col gap-1">
+                              <button
+                                type="button"
+                                className="btn-ghost h-7 w-7 p-0 text-sm leading-none"
+                                aria-label={tr(`Sposta su ${scheda.nome}`, `Move up ${scheda.nome}`)}
+                                title={tr('Sposta su', 'Move up')}
+                                style={{ visibility: pos === 0 ? 'hidden' : undefined }}
+                                onClick={() => spostaScheda(scheda.clienteId, scheda.id, -1)}
+                              >
+                                ▲
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-ghost h-7 w-7 p-0 text-sm leading-none"
+                                aria-label={tr(`Sposta giù ${scheda.nome}`, `Move down ${scheda.nome}`)}
+                                title={tr('Sposta giù', 'Move down')}
+                                style={{ visibility: pos === delCliente.length - 1 ? 'hidden' : undefined }}
+                                onClick={() => spostaScheda(scheda.clienteId, scheda.id, 1)}
+                              >
+                                ▼
+                              </button>
+                            </div>
+                          )}
                           <div className="min-w-0">
                             <strong className="block text-lg leading-tight font-bold break-words">{scheda.nome}</strong>
                             <span className="mt-1 inline-block rounded-md bg-surface-2 px-2 py-0.5 text-xs font-medium text-muted">
                               {nomeCliente(scheda.clienteId)}
                             </span>
-                            {/* Data di creazione + quanto tempo fa: le schede sono già in ordine dalla più recente */}
+                            {/* Data di creazione + quanto tempo fa */}
                             <p className={`mt-1.5 text-xs ${eVecchia(scheda.creataIl) ? 'font-semibold text-accent-strong' : 'text-muted'}`}>
                               {tr('Creata il', 'Created on')} {dataBreve(scheda.creataIl)} · {etaScheda(scheda.creataIl)}
                               {eVecchia(scheda.creataIl) && tr(' · da aggiornare?', ' · time to update?')}
                             </p>
+                          </div>
                           </div>
                           <div className="flex shrink-0 flex-wrap gap-2">
                             <button className="btn-primary px-3 py-1.5 text-xs" onClick={() => setProgressiScheda({ schedaId: scheda.id })}>
