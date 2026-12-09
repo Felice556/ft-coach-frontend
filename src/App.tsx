@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { EVENTO_CAMBIO_PASSWORD, EVENTO_IN_ATTESA, EVENTO_SESSIONE_SCADUTA, EVENTO_SOSPESO, FASCE_CLIENTI, login, register, Ruolo } from './api';
 import AttesaApprovazione from './AttesaApprovazione';
+import { ImpostazioneNotifica } from './AvvisoRecupero';
 import TrainerDashboard from './TrainerDashboard';
 import ClienteDashboard from './ClienteDashboard';
 import CambioPassword from './CambioPassword';
@@ -106,6 +107,8 @@ function Impostazioni({ cliente, onCambiaPassword, onEliminaAccount, onPrivacy, 
         </div>
         <p className="mt-2 text-xs text-muted">{tr('Lingua e tema valgono per questo telefono o computer.', 'Language and theme apply to this phone or computer.')}</p>
       </fieldset>
+      {/* Solo clienti: notifica a fine recupero (anche fuori dall'app) */}
+      {cliente && <ImpostazioneNotifica />}
       {/* Solo clienti: allenarsi da soli o con un trainer */}
       {cliente && <IlTuoTrainer onCambiato={onTrainerCambiato} />}
       <div>

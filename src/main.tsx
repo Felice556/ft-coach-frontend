@@ -4,10 +4,13 @@ import App from './App.tsx';
 import { paginaPubblica } from './PaginePubbliche';
 import './index.css';
 import { applicaTema, leggiSceltaTema, seguiTemaDelTelefono } from './tema';
+import { registraServiceWorker } from './notifiche';
 
 // Tema salvato (o quello del telefono) e aggiornamento automatico se il telefono passa da chiaro a scuro.
 applicaTema(leggiSceltaTema());
 seguiTemaDelTelefono();
+// Service worker: serve solo per la notifica di fine recupero (vedi public/sw.js).
+registraServiceWorker();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

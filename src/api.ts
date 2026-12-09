@@ -904,3 +904,22 @@ export function inviaAnnuncioProgramma(chiave: string, messaggio: string) {
     body: JSON.stringify({ messaggio }),
   });
 }
+
+// ---- Notifica a fine recupero (vedi notifiche.ts) ----
+// Chiave pubblica del server per iscrivere il telefono (null = notifiche non attive sul server).
+export function getChiavePush() {
+  return apiFetch<{ chiave: string | null }>('/push/chiave');
+}
+export function salvaIscrizionePush(iscrizione: PushSubscriptionJSON) {
+  return apiFetch<{ ok: true }>('/push/iscrizione', { method: 'POST', body: JSON.stringify(iscrizione) });
+}
+export function togliIscrizionePush(endpoint: string) {
+  return apiFetch<{ ok: true }>('/push/iscrizione', { method: 'DELETE', body: JSON.stringify({ endpoint }) });
+}
+// keepalive: la richiesta parte anche se il telefono sta mettendo l'app in sottofondo.
+export function programmaAvvisoTimer(traSecondi: number, titolo: string, testo: string) {
+  return apiFetch<{ ok: true }>('/push/avviso', { method: 'PUT', keepalive: true, body: JSON.stringify({ traSecondi, titolo, testo }) });
+}
+export function annullaAvvisoTimer() {
+  return apiFetch<{ ok: true }>('/push/avviso', { method: 'DELETE', keepalive: true });
+}

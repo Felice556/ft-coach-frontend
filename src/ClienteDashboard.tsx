@@ -31,6 +31,8 @@ import EditorSchedaPersonale from './EditorSchedaPersonale';
 import ProgrammiInArrivo from './ProgrammiInArrivo';
 import { SceltaFatica } from './FeedbackCliente';
 import { gruppiCollegati, prossimoPasso, sigla } from './collegamenti';
+import { DomandaNotifica } from './AvvisoRecupero';
+import { annullaAvviso, programmaAvviso } from './notifiche';
 import { leggiMiniSerie, pianoSerie, repsTotali, testoReps, testoRecupero, testoTempo, testoTempoObiettivo, SerieDaFare } from './serie';
 import { CampoTempo } from './TempoSerie';
 import { PannelloClusterTotale } from './ClusterTotale';
@@ -648,6 +650,32 @@ export default function ClienteDashboard() {
       void blocco?.release();
     };
   }, [timerAttivo]);
+
+  // Notifica a fine recupero: se il cliente esce dall'app con il timer che corre, il telefono
+  // addormenta la pagina e il suono non partirebbe. Allora chiediamo al server di mandare una
+  // notifica allo scadere; tornando nell'app la annulliamo (qui suona già il timer).
+  useEffect(() => {
+    const cambio = () => {
+      if (!document.hidden) {
+        annullaAvviso();
+        return;
+      }
+      if (!timer) return;
+      const restano = (timer.fine - Date.now()) / 1000;
+      if (restano < 1) return;
+      const titolo = timer.emom
+        ? tr(`EMOM · giro ${timer.emom.giro + 1} di ${timer.emom.giri}`, `EMOM · round ${timer.emom.giro + 1} of ${timer.emom.giri}`)
+        : timer.rp || timer.cluster || timer.clusterTot
+          ? tr('Pausa finita', 'Break over')
+          : tr('Recupero finito', 'Rest over');
+      const testo = timer.poi ? `${timer.nome} · ${tr('poi', 'next')}: ${timer.poi}` : timer.nome;
+      programmaAvviso(restano, timer.emom && timer.emom.giro >= timer.emom.giri ? tr('EMOM finito', 'EMOM done') : titolo, testo);
+    };
+    document.addEventListener('visibilitychange', cambio);
+    return () => document.removeEventListener('visibilitychange', cambio);
+  }, [timer]);
+  // Uscendo dalla pagina degli allenamenti (es. logout) nessun avviso resta in sospeso.
+  useEffect(() => () => annullaAvviso(), []);
 
   // Il recupero dipende dalla serie appena fatta: una serie aggiunta può averne uno diverso.
   function avviaRecupero(nome: string, secondi: number, poi?: string, rp?: boolean, recuperoDopo?: number) {
@@ -1849,6 +1877,8 @@ export default function ClienteDashboard() {
       {/* Barra del recupero, fissa in basso dove arriva il pollice */}
       {timer && (
         <div data-barra-timer className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-8px_30px_rgba(0,0,0,0.3)] backdrop-blur">
+          {/* La prima volta: "Ti avviso a fine recupero?" (notifica anche fuori dall'app) */}
+          <DomandaNotifica />
           {/* Riga del suono: altoparlante per silenziare e slider del volume */}
           <div className="mx-auto flex max-w-3xl items-center gap-2">
             <p className="min-w-0 flex-1 truncate text-xs text-muted">

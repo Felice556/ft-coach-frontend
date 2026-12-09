@@ -97,6 +97,11 @@ function TestoItaliano() {
             anche quanti clienti segue e, se vuole, due righe di presentazione.
           </li>
           <li>Se ti alleni da solo e tocchi “Avvisami” su un programma in arrivo: quale programma ti interessa (lo togli quando vuoi).</li>
+          <li>
+            Se attivi la notifica a fine recupero: l’indirizzo che il browser del tuo telefono ci dà per mandargli le notifiche
+            e, mentre sei fuori dall’app con il timer che corre, quando finisce il recupero e il nome dell’esercizio. L’avviso
+            si cancella appena arriva o quando torni nell’app; l’indirizzo lo togli spegnendo la notifica nelle Impostazioni.
+          </li>
         </ul>
         <p>
           Non usiamo pubblicità, cookie di profilazione né strumenti di tracciamento. Sul telefono restano salvati solo
@@ -152,6 +157,10 @@ function TestoItaliano() {
             Resend: invio delle email di servizio (conferma dell’indirizzo e link per reimpostare la password). Riceve solo il tuo nome, la tua
             email e il testo del messaggio; è un’azienda statunitense, con le garanzie previste dalla legge (clausole
             contrattuali standard).
+          </li>
+          <li>
+            Servizio di notifiche del tuo telefono o browser (Apple, Google o Mozilla), solo se attivi la notifica a fine
+            recupero: consegna la notifica al tuo dispositivo. Il contenuto viaggia cifrato e solo il tuo telefono può leggerlo.
           </li>
         </ul>
       </Paragrafo>
@@ -257,6 +266,11 @@ function TestoInglese() {
             invite code also tell us how many clients they train and, if they like, a short introduction.
           </li>
           <li>If you train on your own and tap “Notify me” on an upcoming plan: which plan you’re interested in (you can remove it whenever you like).</li>
+          <li>
+            If you turn on the rest-over notification: the address your phone’s browser gives us to send it notifications and,
+            while you’re outside the app with the timer running, when your rest ends and the exercise name. The alert is deleted
+            as soon as it’s sent or when you come back to the app; you remove the address by turning the notification off in Settings.
+          </li>
         </ul>
         <p>
           We use no advertising, no profiling cookies and no tracking tools. Your phone only stores your sign-in and your
@@ -308,6 +322,10 @@ function TestoInglese() {
           <li>
             Resend: sending service emails (address confirmation and the password reset link). It only receives your name, your email and the
             message text; it is a US company, with the safeguards required by law (standard contractual clauses).
+          </li>
+          <li>
+            Your phone’s or browser’s notification service (Apple, Google or Mozilla), only if you turn on the rest-over
+            notification: it delivers the notification to your device. The content travels encrypted and only your phone can read it.
           </li>
         </ul>
       </Paragrafo>
