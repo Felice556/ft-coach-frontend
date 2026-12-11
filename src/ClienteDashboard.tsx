@@ -33,6 +33,7 @@ import { SceltaFatica } from './FeedbackCliente';
 import { gruppiCollegati, prossimoPasso, sigla } from './collegamenti';
 import { DomandaNotifica } from './AvvisoRecupero';
 import { annullaAvviso, programmaAvviso } from './notifiche';
+import { noteUltimoAllenamento } from './noteSerie';
 import { leggiMiniSerie, pianoSerie, repsTotali, testoReps, testoRecupero, testoTempo, testoTempoObiettivo, SerieDaFare } from './serie';
 import { CampoTempo } from './TempoSerie';
 import { PannelloClusterTotale } from './ClusterTotale';
@@ -1451,7 +1452,8 @@ export default function ClienteDashboard() {
               // (nel cluster a totale le mini-serie "12+5+4…" non sono note del cliente)
               const leMieNote = [...storico].reverse().filter((x) => x.nota && x.nota.trim() && !(es.clusterTotale && leggiMiniSerie(x.nota) && /^[\d\s+]+$/.test(x.nota)));
               // Cluster a totale: le mini-serie stanno nella nota, non la mostriamo come "tua nota"
-              const ultimaNotaPassata = leMieNote.find((x) => !eOggi(x.data) && !(es.clusterTotale && leggiMiniSerie(x.nota)));
+              // Le note dell'ultimo allenamento passato, ognuna con la sua serie (vedi noteSerie.ts)
+              const notePassate = noteUltimoAllenamento(storico, eOggi, (n) => !!(es.clusterTotale && leggiMiniSerie(n)));
               const clTot = es.clusterTotale ? volteScorsaCluster(storico, oggi) : null;
               // Superset / jumpset: in che gruppo sta l'esercizio e cosa viene dopo
               const gruppi = gruppiCollegati(scheda.esercizi);
@@ -1607,12 +1609,28 @@ export default function ClienteDashboard() {
                         aTempo={!!es.aTempo}
                       />
 
-                      {/* L'ultima nota che il cliente ha scritto le volte scorse: utile da rileggere prima di iniziare */}
-                      {ultimaNotaPassata && (
-                        <p className="rounded-xl border-l-4 border-line bg-surface-2 px-4 py-3 text-sm text-muted">
-                          {tr('La tua nota del', 'Your note from')} {new Date(ultimaNotaPassata.data).toLocaleDateString(locale, { day: '2-digit', month: '2-digit' })}:{' '}
-                          <span className="italic text-soft">“{ultimaNotaPassata.nota}”</span>
-                        </p>
+                      {/* Le note dell'ultimo allenamento con note, ognuna accanto alla sua serie e al suo carico:
+                          utili da rileggere prima di iniziare */}
+                      {notePassate && notePassate.note.length > 0 && (
+                        <div className="rounded-xl border-l-4 border-accent-strong bg-surface-2 px-4 py-3 text-sm text-muted">
+                          <p>
+                            {notePassate.note.length === 1 ? tr('La tua nota del', 'Your note from') : tr('Le tue note del', 'Your notes from')}{' '}
+                            {new Date(notePassate.data).toLocaleDateString(locale, { day: '2-digit', month: '2-digit' })}:
+                          </p>
+                          <ul className="mt-1 space-y-1">
+                            {notePassate.note.map(({ serie: x, numero }) => (
+                              <li key={x.id ?? `${x.data}-${numero}`}>
+                                <span className="font-bold text-accent-strong">S{numero}</span>{' '}
+                                <span className="font-semibold text-soft">
+                                  {es.aTempo
+                                    ? `${x.pesoUsato > 0 ? `${scriviNumero(x.pesoUsato)} kg · ` : ''}${testoTempo(x.repsFatte)}`
+                                    : `${scriviNumero(x.pesoUsato)} kg × ${x.repsFatte}`}
+                                </span>{' '}
+                                · <span className="italic text-soft">“{x.nota}”</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
                       )}
 
                       <div className={`grid gap-3 ${es.clusterTotale ? 'grid-cols-1' : 'grid-cols-2'}`}>
