@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ESERCIZI_GENERALI } from '../src/esercizi-generali';
-import { ALTRI_NOMI, IMMAGINI_PRONTE, immagineEsercizio, nomeFile } from '../src/immaginiEsercizi';
+import { ALTRI_NOMI, FUORI_LIBRERIA, IMMAGINI_PRONTE, immagineEsercizio, nomeFile } from '../src/immaginiEsercizi';
 
 describe('immagini degli esercizi', () => {
   it('trova l\'immagine dal nome italiano o inglese, senza badare a maiuscole e spazi', () => {
@@ -15,12 +15,13 @@ describe('immagini degli esercizi', () => {
   it('niente immagine per gli esercizi con un nome diverso o non ancora pronti', () => {
     expect(immagineEsercizio('Panca piana di Felice')).toBeNull();
     expect(immagineEsercizio('Box jump')).toBeNull();
+    expect(immagineEsercizio('Crunch su panca declinata')).toBe('/esercizi/crunch-su-panca-declinata.webp');
   });
 
   it('ogni immagine pronta è un esercizio della libreria e il file esiste', () => {
     const files = new Set(ESERCIZI_GENERALI.map((e) => nomeFile(e.it)));
     for (const f of IMMAGINI_PRONTE) {
-      expect(files.has(f), f).toBe(true);
+      expect(files.has(f) || FUORI_LIBRERIA.has(f), f).toBe(true);
       expect(existsSync(`public/esercizi/${f}.webp`), f).toBe(true);
     }
   });
@@ -54,7 +55,7 @@ describe('nomi scritti in modo diverso', () => {
   });
   it('se è ambiguo o diverso, meglio nessuna immagine', () => {
     expect(img('Panca')).toBeNull();
-    expect(img('Curl')).toBeNull();
+    expect(img('Curl')).toBe('curl-con-bilanciere'); // come "Panca piana": il bilanciere è sottinteso
     expect(img('Lat machine presa ibrida')).toBeNull();
     expect(img('Alzate posteriori panca 30°')).toBeNull();
     expect(img('Stacchi rumeni con manubri')).toBeNull();
@@ -63,6 +64,6 @@ describe('nomi scritti in modo diverso', () => {
   });
   it('ogni altro nome porta a un esercizio della libreria', () => {
     const files = new Set(ESERCIZI_GENERALI.map((e) => nomeFile(e.it)));
-    for (const [n, f] of ALTRI_NOMI) expect(files.has(f), `${n} -> ${f}`).toBe(true);
+    for (const [n, f] of ALTRI_NOMI) expect(files.has(f) || FUORI_LIBRERIA.has(f), `${n} -> ${f}`).toBe(true);
   });
 });
