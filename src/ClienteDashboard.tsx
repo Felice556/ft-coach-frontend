@@ -34,6 +34,7 @@ import { gruppiCollegati, prossimoPasso, sigla } from './collegamenti';
 import { DomandaNotifica } from './AvvisoRecupero';
 import { annullaAvviso, programmaAvviso } from './notifiche';
 import { noteUltimoAllenamento } from './noteSerie';
+import { MiniaturaEsercizio } from './ImmagineEsercizio';
 import { leggiMiniSerie, pianoSerie, repsTotali, testoReps, testoRecupero, testoTempo, testoTempoObiettivo, SerieDaFare } from './serie';
 import { CampoTempo } from './TempoSerie';
 import { PannelloClusterTotale } from './ClusterTotale';
@@ -1515,6 +1516,7 @@ export default function ClienteDashboard() {
                         </p>
                       )}
                     </div>
+                    <MiniaturaEsercizio nome={es.nome} />
                   </header>
 
                   {/* Le serie una per riga, nell'ordine: fatte in verde (peso × reps), quella di adesso evidenziata.
