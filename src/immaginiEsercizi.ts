@@ -60,15 +60,191 @@ export const IMMAGINI_PRONTE = new Set<string>([
   'trazioni-presa-inversa',
 ]);
 
+// Altri modi in cui gli esercizi sono scritti nelle schede, con la loro immagine.
+// Solo quando l'immagine mostra davvero lo stesso esercizio: "Pulley" -> pulley basso sì,
+// "Stacchi rumeni con manubri" no (l'immagine è col bilanciere), "Affondi" da solo no.
+export const ALTRI_NOMI: [string, string][] = [
+  ['Pectoral machine', 'pectoral-machine'],
+  ['Pectoral machine singola', 'pectoral-machine'],
+  ['Peck deck', 'pectoral-machine'],
+  ['Leg extension singola', 'leg-extension'],
+  ['Leg press a 45°', 'leg-press-a-45'],
+  ['Leg press a 45° piedi bassi', 'leg-press-a-45'],
+  ['Leg press 45°', 'leg-press-a-45'],
+  ['Leg press orizzontale', 'leg-press'],
+  ['Push down corda', 'push-down-con-corda'],
+  ['Push down asta dritta', 'push-down-ai-cavi'],
+  ['Push down con asta dritta', 'push-down-ai-cavi'],
+  ['Pulldown corda', 'pullover-ai-cavi'],
+  ['Pulldown ai cavi con asta dritta', 'pulldown-a-braccia-tese'],
+  ['Leg curl sdraiata', 'leg-curl-sdraiato'],
+  ['Leg curl seduta', 'leg-curl-seduto'],
+  ['Alzate laterali', 'alzate-laterali-con-manubri'],
+  ['Alzate laterali manubri', 'alzate-laterali-con-manubri'],
+  ['Alzate laterali al macchinario', 'alzate-laterali-alla-macchina'],
+  ['Alzate laterali macchinario', 'alzate-laterali-alla-macchina'],
+  ['Alzate laterali singole al cavo basso', 'alzate-laterali-ai-cavi'],
+  ['Alzate laterali cavi', 'alzate-laterali-ai-cavi'],
+  ['Alzate laterali cavo singolo', 'alzate-laterali-ai-cavi'],
+  ['Alzate laterali al cavo', 'alzate-laterali-ai-cavi'],
+  ['Alzate frontali con manubri', 'alzate-frontali'],
+  ['Alzate frontali alternate con manubri', 'alzate-frontali'],
+  ['Pulley', 'pulley-basso'],
+  ['Chest press inclinata (hammer chest)', 'chest-press-inclinata'],
+  ['Curl EZ', 'curl-con-bilanciere-ez'],
+  ['Curl bilanciere EZ', 'curl-con-bilanciere-ez'],
+  ['Curl bilanciere', 'curl-con-bilanciere'],
+  ['Hammer curl alternato', 'hammer-curl'],
+  ['Curl hammer alternato', 'hammer-curl'],
+  ['Curl hammer', 'hammer-curl'],
+  ['Curl hammer corda', 'hammer-curl-ai-cavi-con-corda'],
+  ['Curl panca inclinata 45°', 'curl-su-panca-inclinata'],
+  ['Curl su panca inclinata 45°', 'curl-su-panca-inclinata'],
+  ['Curl EZ panca Scott', 'curl-alla-panca-scott'],
+  ['Curl panca Scott', 'curl-alla-panca-scott'],
+  ['Curl machine', 'curl-alla-macchina'],
+  ['Curl cavo asta', 'curl-ai-cavi'],
+  ['Curl al cavo con asta', 'curl-ai-cavi'],
+  ['Curl cavo asta basso', 'curl-ai-cavi'],
+  ['Hip thrust con bilanciere', 'hip-thrust'],
+  ['Hip thrust con bilanciere (o macchinario)', 'hip-thrust'],
+  ['Hip thrust machine', 'hip-thrust-alla-macchina'],
+  ['Hip thrust al macchinario', 'hip-thrust-alla-macchina'],
+  ['Hip thrust macchinario', 'hip-thrust-alla-macchina'],
+  ['Spinte su panca inclinata 30°', 'panca-inclinata-con-manubri'],
+  ['Spinte con manubri su panca inclinata', 'panca-inclinata-con-manubri'],
+  ['Spinte manubri su panca piana', 'panca-piana-con-manubri'],
+  ['Spinte con manubri su panca piana', 'panca-piana-con-manubri'],
+  ['Spinte con manubri panca piana', 'panca-piana-con-manubri'],
+  ['Panca 45° multipower', 'panca-inclinata-al-multipower'],
+  ['Panca inclinata multipower', 'panca-inclinata-al-multipower'],
+  ['Affondi con manubrio', 'affondi-con-manubri'],
+  ['Affondi manubrio', 'affondi-con-manubri'],
+  ['Affondi manubri', 'affondi-con-manubri'],
+  ['Squat bulgaro', 'affondi-bulgari'],
+  ['Squat bulgaro manubri', 'affondi-bulgari'],
+  ['Squat bulgaro con manubri', 'affondi-bulgari'],
+  ['Lat machine', 'lat-machine-avanti'],
+  ['Lat machine triangolo', 'lat-machine-presa-stretta'],
+  ['Lat triangolo', 'lat-machine-presa-stretta'],
+  ['Stacchi rumeni', 'stacco-rumeno'],
+  ['Stacco rumeno con bilanciere', 'stacco-rumeno'],
+  ['T bar macchinario', 'rematore-al-t-bar'],
+  ['T bar al macchinario', 'rematore-al-t-bar'],
+  ['T bar con appoggio al petto', 'rematore-al-t-bar'],
+  ['T bar', 'rematore-al-t-bar'],
+  ['Row machine prona', 'rematore-alla-macchina'],
+  ['Row machine presa prona', 'rematore-alla-macchina'],
+  ['Row machine presa larga', 'rematore-alla-macchina'],
+  ['Low row presa prona', 'low-row'],
+  ['French press', 'french-press-con-bilanciere-ez'],
+  ['French press con bilanciere', 'french-press-con-bilanciere-ez'],
+  ['French press bilanciere EZ', 'french-press-con-bilanciere-ez'],
+  ['French press manubri', 'french-press-con-manubri'],
+  ['Rematore con manubrio singolo', 'rematore-con-manubrio'],
+  ['Rematore manubrio', 'rematore-con-manubrio'],
+  ['Dips parallele', 'dip-alle-parallele'],
+  ['Dips', 'dip-alle-parallele'],
+  ['Dips panca', 'dip-su-panca'],
+  ['Dips su panca', 'dip-su-panca'],
+  ['Crunch ai cavi in ginocchio', 'crunch-ai-cavi'],
+  ['Military press', 'lento-avanti-con-bilanciere'],
+  ['Military press in piedi', 'lento-avanti-con-bilanciere'],
+  ['Posteriori peck fly', 'pectoral-inversa'],
+  ['Peck back', 'pectoral-inversa'],
+  ['Pec deck inversa', 'pectoral-inversa'],
+  ['Trazioni', 'trazioni-alla-sbarra'],
+  ['Croci ai cavi bassi', 'croci-ai-cavi-dal-basso'],
+  ['Croci ai cavi alti', 'croci-ai-cavi'],
+  ['Croci manubri su panca inclinata', 'croci-su-panca-inclinata'],
+  ['Croci con manubri su panca inclinata', 'croci-su-panca-inclinata'],
+  ['Push ups con ginocchia', 'piegamenti-sulle-ginocchia'],
+  ['Push up sulle ginocchia', 'piegamenti-sulle-ginocchia'],
+  ['Push up con ginocchia', 'piegamenti-sulle-ginocchia'],
+  ['Push up', 'piegamenti-push-up'],
+  ['Push ups', 'piegamenti-push-up'],
+  ['Piegamenti', 'piegamenti-push-up'],
+  ['Estensioni sopra la testa al cavo', 'estensioni-sopra-la-testa-ai-cavi'],
+];
+
+// Minuscolo, senza accenti, un solo spazio tra le parole
+const chiave = (nome: string) => normalizza(nome).replace(/\s+/g, ' ');
+
 const perNome = new Map<string, string>();
 for (const e of ESERCIZI_GENERALI) {
   const file = nomeFile(e.it);
-  perNome.set(normalizza(e.it), file);
-  perNome.set(normalizza(e.en), file);
+  perNome.set(chiave(e.it), file);
+  perNome.set(chiave(e.en), file);
+}
+for (const [nome, file] of ALTRI_NOMI) if (!perNome.has(chiave(nome))) perNome.set(chiave(nome), file);
+
+// --- Nomi simili: errori di battitura, parole in più o in meno, singolare/plurale ---
+// "Pancca piana", "Panca piana bilanciere" e "panca piana con il bilanciere" sono tutti
+// "Panca piana con bilanciere".
+const PAROLE_VUOTE = new Set(['con', 'col', 'il', 'lo', 'la', 'i', 'gli', 'le', 'al', 'allo', 'alla', 'ai', 'agli', 'alle',
+  'a', 'su', 'sul', 'sulla', 'sui', 'di', 'del', 'della', 'da', 'in', 'per', 'e', 'the', 'with', 'on', 'of']);
+
+// Le parole importanti, senza la vocale finale: "manubrio" e "manubri" diventano "manubr"
+function parole(nome: string): string[] {
+  return chiave(nome)
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .split(' ')
+    .filter((p) => p && !PAROLE_VUOTE.has(p))
+    .map((p) => (p.length > 3 ? p.replace(/[aeiou]+$/, '') : p));
+}
+
+// Se manca solo questa parola si intende la versione classica: "Panca piana" = col bilanciere
+const SOTTINTESE = new Set(parole('bilanciere'));
+
+// Due parole sono "uguali" anche con una lettera sbagliata, in più o in meno (solo se lunghe)
+function simili(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (Math.min(a.length, b.length) < 4 || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  let j = 0;
+  while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  return a.length - i - j <= 1 && b.length - i - j <= 1;
+}
+
+// Ogni parola di "cerca" trova una parola diversa di "in"; restituisce le parole di "in" avanzate, o null
+function avanzate(cerca: string[], dentro: string[]): string[] | null {
+  const resto = [...dentro];
+  for (const p of cerca) {
+    const k = resto.findIndex((q) => simili(p, q));
+    if (k < 0) return null;
+    resto.splice(k, 1);
+  }
+  return resto;
+}
+
+const candidati = [...perNome.entries()].map(([nome, file]) => ({ parole: parole(nome), file }));
+const giaCercati = new Map<string, string | null>();
+
+function cercaSimile(nome: string): string | null {
+  const mie = parole(nome);
+  if (mie.length === 0) return null;
+  const uguali = new Set<string>();
+  const conSottintese = new Set<string>();
+  for (const c of candidati) {
+    const resto = avanzate(mie, c.parole);
+    if (!resto) continue;
+    if (resto.length === 0) uguali.add(c.file);
+    else if (resto.every((p) => SOTTINTESE.has(p))) conSottintese.add(c.file);
+  }
+  // Solo se la risposta è una sola: meglio nessuna immagine che quella sbagliata
+  if (uguali.size === 1) return [...uguali][0];
+  if (uguali.size === 0 && conSottintese.size === 1) return [...conSottintese][0];
+  return null;
 }
 
 // L'indirizzo dell'immagine di un esercizio, o null se non c'è.
 export function immagineEsercizio(nome: string): string | null {
-  const file = perNome.get(normalizza(nome).replace(/\s+/g, ' '));
+  const k = chiave(nome);
+  let file = perNome.get(k) ?? giaCercati.get(k);
+  if (file === undefined) {
+    file = cercaSimile(nome);
+    giaCercati.set(k, file);
+  }
   return file && IMMAGINI_PRONTE.has(file) ? `/esercizi/${file}.webp` : null;
 }

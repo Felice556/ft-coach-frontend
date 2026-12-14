@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ESERCIZI_GENERALI } from '../src/esercizi-generali';
-import { IMMAGINI_PRONTE, immagineEsercizio, nomeFile } from '../src/immaginiEsercizi';
+import { ALTRI_NOMI, IMMAGINI_PRONTE, immagineEsercizio, nomeFile } from '../src/immaginiEsercizi';
 
 describe('immagini degli esercizi', () => {
   it('trova l\'immagine dal nome italiano o inglese, senza badare a maiuscole e spazi', () => {
@@ -23,5 +23,46 @@ describe('immagini degli esercizi', () => {
       expect(files.has(f), f).toBe(true);
       expect(existsSync(`public/esercizi/${f}.webp`), f).toBe(true);
     }
+  });
+});
+
+describe('nomi scritti in modo diverso', () => {
+  const img = (n: string) => immagineEsercizio(n)?.replace('/esercizi/', '').replace('.webp', '') ?? null;
+  it('errori di battitura, parole in più o in meno', () => {
+    expect(img('Pancca piana')).toBe('panca-piana-con-bilanciere');
+    expect(img('Panca piana')).toBe('panca-piana-con-bilanciere');
+    expect(img('Panca piana bilanciere')).toBe('panca-piana-con-bilanciere');
+    expect(img('panca piana con il bilanciere')).toBe('panca-piana-con-bilanciere');
+    expect(img('Panca piana manubri')).toBe('panca-piana-con-manubri');
+    expect(img('Panca piana con manubrio')).toBe('panca-piana-con-manubri');
+    expect(img('Panca inclinata')).toBe('panca-inclinata-con-bilanciere');
+    expect(img('Alzate laterali con manubrio')).toBe('alzate-laterali-con-manubri');
+    expect(img('Lat machine presa strettaa')).toBe('lat-machine-presa-stretta');
+    expect(img('Rematore bilanciere')).toBe('rematore-con-bilanciere');
+    expect(img('Trazioni assistita')).toBe('trazioni-assistite');
+  });
+  it('i nomi usati davvero nelle schede', () => {
+    expect(img('Pectoral machine singola')).toBe('pectoral-machine');
+    expect(img('Pulley')).toBe('pulley-basso');
+    expect(img('Lat machine')).toBe('lat-machine-avanti');
+    expect(img('Lat machine triangolo')).toBe('lat-machine-presa-stretta');
+    expect(img('Spinte su panca inclinata 30°')).toBe('panca-inclinata-con-manubri');
+    expect(img('Alzate laterali al macchinario')).toBe('alzate-laterali-alla-macchina');
+    expect(img('Alzate laterali singole al cavo basso')).toBe('alzate-laterali-ai-cavi');
+    expect(img('Chest press inclinata (hammer chest)')).toBe('chest-press-inclinata');
+    expect(img('T bar macchinario')).toBe('rematore-al-t-bar');
+  });
+  it('se è ambiguo o diverso, meglio nessuna immagine', () => {
+    expect(img('Panca')).toBeNull();
+    expect(img('Curl')).toBeNull();
+    expect(img('Lat machine presa ibrida')).toBeNull();
+    expect(img('Alzate posteriori panca 30°')).toBeNull();
+    expect(img('Stacchi rumeni con manubri')).toBeNull();
+    expect(img('Hyperextension in cifosi')).toBeNull();
+    expect(img('Croci')).toBeNull();
+  });
+  it('ogni altro nome porta a un esercizio della libreria', () => {
+    const files = new Set(ESERCIZI_GENERALI.map((e) => nomeFile(e.it)));
+    for (const [n, f] of ALTRI_NOMI) expect(files.has(f), `${n} -> ${f}`).toBe(true);
   });
 });
