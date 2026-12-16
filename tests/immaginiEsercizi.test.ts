@@ -12,9 +12,9 @@ describe('immagini degli esercizi', () => {
     expect(immagineEsercizio('Piegamenti (push up)')).toBe('/esercizi/piegamenti-push-up.webp');
   });
 
-  it('niente immagine per gli esercizi con un nome diverso o non ancora pronti', () => {
+  it('niente immagine per gli esercizi con un nome diverso', () => {
     expect(immagineEsercizio('Panca piana di Felice')).toBeNull();
-    expect(immagineEsercizio('Box jump')).toBeNull();
+    expect(immagineEsercizio('Box jump')).toBe('/esercizi/box-jump.webp');
     expect(immagineEsercizio('Crunch su panca declinata')).toBe('/esercizi/crunch-su-panca-declinata.webp');
   });
 
