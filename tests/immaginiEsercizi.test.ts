@@ -52,13 +52,22 @@ describe('nomi scritti in modo diverso', () => {
     expect(img('Alzate laterali singole al cavo basso')).toBe('alzate-laterali-ai-cavi');
     expect(img('Chest press inclinata (hammer chest)')).toBe('chest-press-inclinata');
     expect(img('T bar macchinario')).toBe('rematore-al-t-bar');
+    expect(img('Bayesian curl')).toBe('curl-bayesian');
+    expect(img('Stacchi rumeni manubri')).toBe('stacco-rumeno-con-manubri');
+    expect(img('Stacchi rumeni con manubri')).toBe('stacco-rumeno-con-manubri');
+    expect(img('Stacchi rumeni')).toBe('stacco-rumeno');
+    expect(img('Belt squat')).toBe('belt-squat');
+    expect(img('Illiac pulldown')).toBe('iliac-pulldown');
+    expect(img('Iliac pulldown')).toBe('iliac-pulldown');
+    expect(img('Butterfly')).toBe('pectoral-machine');
+    expect(img('Pulldown asta')).toBe('pulldown-a-braccia-tese');
+    expect(img('Shrugs con bilanciere')).toBeNull(); // l'immagine è coi manubri
   });
   it('se è ambiguo o diverso, meglio nessuna immagine', () => {
     expect(img('Panca')).toBeNull();
     expect(img('Curl')).toBe('curl-con-bilanciere'); // come "Panca piana": il bilanciere è sottinteso
     expect(img('Lat machine presa ibrida')).toBeNull();
     expect(img('Alzate posteriori panca 30°')).toBeNull();
-    expect(img('Stacchi rumeni con manubri')).toBeNull();
     expect(img('Hyperextension in cifosi')).toBeNull();
     expect(img('Croci')).toBeNull();
   });

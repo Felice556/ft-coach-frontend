@@ -25,6 +25,7 @@ export const IMMAGINI_PRONTE = new Set<string>([
   'alzate-laterali-con-manubri',
   'alzate-posteriori-con-manubri',
   'arnold-press',
+  'belt-squat',
   'box-jump',
   'burpees',
   'calf-alla-leg-press',
@@ -46,6 +47,7 @@ export const IMMAGINI_PRONTE = new Set<string>([
   'crunch-inverso',
   'crunch-su-panca-declinata',
   'curl-ai-cavi',
+  'curl-bayesian',
   'curl-alla-macchina',
   'curl-alla-panca-scott',
   'curl-alternato-con-manubri',
@@ -75,6 +77,7 @@ export const IMMAGINI_PRONTE = new Set<string>([
   'hip-thrust',
   'hip-thrust-alla-macchina',
   'hyperextension',
+  'iliac-pulldown',
   'kettlebell-swing',
   'kickback-con-manubrio',
   'lat-machine-avanti',
@@ -130,6 +133,7 @@ export const IMMAGINI_PRONTE = new Set<string>([
   'stacco-a-gambe-tese',
   'stacco-da-terra',
   'stacco-rumeno',
+  'stacco-rumeno-con-manubri',
   'step-up-su-panca',
   'stepper',
   'tapis-roulant',
@@ -144,11 +148,14 @@ export const IMMAGINI_PRONTE = new Set<string>([
 ]);
 
 // Immagini di esercizi che non sono nella libreria: si trovano solo coi nomi qui sotto
-export const FUORI_LIBRERIA = new Set<string>(['crunch-su-panca-declinata', 'crunch-bike', 'pallof-press']);
+export const FUORI_LIBRERIA = new Set<string>([
+  'crunch-su-panca-declinata', 'crunch-bike', 'pallof-press',
+  'curl-bayesian', 'stacco-rumeno-con-manubri', 'belt-squat', 'iliac-pulldown',
+]);
 
 // Altri modi in cui gli esercizi sono scritti nelle schede, con la loro immagine.
 // Solo quando l'immagine mostra davvero lo stesso esercizio: "Pulley" -> pulley basso sì,
-// "Stacchi rumeni con manubri" no (l'immagine è col bilanciere), "Affondi" da solo no.
+// "Stacchi rumeni" col bilanciere e "con manubri" hanno ognuno la sua immagine, "Affondi" da solo no.
 export const ALTRI_NOMI: [string, string][] = [
   ['Pectoral machine', 'pectoral-machine'],
   ['Pectoral machine singola', 'pectoral-machine'],
@@ -263,6 +270,30 @@ export const ALTRI_NOMI: [string, string][] = [
   ['Pallof hold al cavo', 'pallof-press'],
   ['Pallof press', 'pallof-press'],
   ['Pallof hold', 'pallof-press'],
+  ['Bayesian curl', 'curl-bayesian'],
+  ['Curl bayesian', 'curl-bayesian'],
+  ['Bayesian curl al cavo', 'curl-bayesian'],
+  ['Stacchi rumeni manubri', 'stacco-rumeno-con-manubri'],
+  ['Stacchi rumeni con manubri', 'stacco-rumeno-con-manubri'],
+  ['Stacco rumeno con manubri', 'stacco-rumeno-con-manubri'],
+  ['Stacco rumeno manubri', 'stacco-rumeno-con-manubri'],
+  ['Belt squat', 'belt-squat'],
+  ['Iliac pulldown', 'iliac-pulldown'],
+  ['Illiac pulldown', 'iliac-pulldown'],
+  ['Iliac lat pulldown', 'iliac-pulldown'],
+  ['Spinte su panca inclinata', 'panca-inclinata-con-manubri'],
+  ['Spinte su panca inclinata 45°', 'panca-inclinata-con-manubri'],
+  ['Panca inclinata al multipower 30°', 'panca-inclinata-al-multipower'],
+  ['Leg press orizzontale singola', 'leg-press'],
+  ['Pulldown asta', 'pulldown-a-braccia-tese'],
+  ['Push ups con mani strette', 'piegamenti-a-mani-strette'],
+  ['Push up con mani strette', 'piegamenti-a-mani-strette'],
+  ['Butterfly', 'pectoral-machine'],
+  ['Shrugs', 'scrollate-con-manubri'],
+  ['Shrugs con manubri', 'scrollate-con-manubri'],
+  ['Pulley singolo', 'pulley-basso'],
+  ['Croci ai cavi alti con busto inclinato', 'croci-ai-cavi'],
+  ['Distensioni con manubri panca 75°', 'lento-avanti-con-manubri'],
 ];
 
 // Minuscolo, senza accenti, un solo spazio tra le parole
