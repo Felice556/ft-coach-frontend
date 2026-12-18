@@ -50,6 +50,7 @@ describe('nomi scritti in modo diverso', () => {
     expect(img('Spinte su panca inclinata 30°')).toBe('panca-inclinata-con-manubri');
     expect(img('Alzate laterali al macchinario')).toBe('alzate-laterali-alla-macchina');
     expect(img('Alzate laterali singole al cavo basso')).toBe('alzate-laterali-ai-cavi');
+    expect(img('Alzate laterali singole')).toBe('alzate-laterali-con-manubri');
     expect(img('Chest press inclinata (hammer chest)')).toBe('chest-press-inclinata');
     expect(img('T bar macchinario')).toBe('rematore-al-t-bar');
     expect(img('Bayesian curl')).toBe('curl-bayesian');
@@ -61,13 +62,22 @@ describe('nomi scritti in modo diverso', () => {
     expect(img('Iliac pulldown')).toBe('iliac-pulldown');
     expect(img('Butterfly')).toBe('pectoral-machine');
     expect(img('Pulldown asta')).toBe('pulldown-a-braccia-tese');
-    expect(img('Shrugs con bilanciere')).toBeNull(); // l'immagine è coi manubri
+    expect(img('Shrugs con bilanciere')).toBe('scrollate-con-bilanciere');
+    expect(img('Shrugs')).toBe('scrollate-con-manubri');
+    expect(img('Alzate posteriori panca 30°')).toBe('alzate-posteriori-su-panca-inclinata');
+    expect(img('Rematore manubri panca 30°')).toBe('rematore-con-manubri-su-panca-inclinata');
+    expect(img('Rematore manubri panca 30° gomiti larghi')).toBe('rematore-su-panca-gomiti-larghi');
+    expect(img('Rematore manubrio')).toBe('rematore-con-manubrio');
+    expect(img('Squat bulgaro multipower')).toBe('affondi-bulgari-al-multipower');
+    expect(img('Squat bulgaro')).toBe('affondi-bulgari');
+    expect(img('Military press multipower')).toBe('lento-avanti-al-multipower');
+    expect(img('Kickback al cavo basso')).toBe('kickback-ai-cavi');
+    expect(img('Kickback con manubrio')).toBe('kickback-con-manubrio');
   });
   it('se è ambiguo o diverso, meglio nessuna immagine', () => {
     expect(img('Panca')).toBeNull();
     expect(img('Curl')).toBe('curl-con-bilanciere'); // come "Panca piana": il bilanciere è sottinteso
     expect(img('Lat machine presa ibrida')).toBeNull();
-    expect(img('Alzate posteriori panca 30°')).toBeNull();
     expect(img('Hyperextension in cifosi')).toBeNull();
     expect(img('Croci')).toBeNull();
   });
