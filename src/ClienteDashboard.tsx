@@ -20,11 +20,13 @@ import {
   Esercizio,
   RegistroAllenamento,
 } from './api';
-import ProgressoChart, { StrisciaProgressi } from './ProgressoChart';
+import ProgressoChart from './ProgressoChart';
 import StoricoPesi from './StoricoPesi';
+import { AnteprimaEsercizi, Freccia, IconaVolume, RigaSettimana, SerieInRiga, serieSemplici } from './PezziCliente';
+import { prossimaScheda, settimana } from './prossimaScheda';
 import { registraUnaVolta, SerieInSospeso } from './serieUnaVolta';
 import { recordPerGiorno, seriePerGiorno, serieRecord, ultimaVoltaMigliore, volume as volumeSerie } from './calcoloProgressi';
-import { CelleSerie, colonneSerie, ElencoSerie, IntestazioneGiorno, TabellaSerie, TessereEsercizio } from './VisteSerie';
+import { CelleSerie, colonneSerie, ElencoSerie, IntestazioneGiorno, recuperoInGrande, TabellaSerie, TessereEsercizio } from './VisteSerie';
 import MisureCorporee from './MisureCorporee';
 import CardioPassi from './CardioPassi';
 import DiarioAlimentare from './DiarioAlimentare';
@@ -36,10 +38,10 @@ import { DomandaNotifica } from './AvvisoRecupero';
 import { annullaAvviso, programmaAvviso } from './notifiche';
 import { noteUltimoAllenamento } from './noteSerie';
 import { MiniaturaEsercizio } from './ImmagineEsercizio';
-import { leggiMiniSerie, pianoSerie, repsTotali, testoReps, testoRecupero, testoTempo, testoTempoObiettivo, SerieDaFare } from './serie';
+import { leggiMiniSerie, pianoSerie, repsTotali, testoReps, testoRecupero, testoTempo, testoTempoObiettivo, riassuntoSerie, SerieDaFare } from './serie';
 import { CampoTempo } from './TempoSerie';
 import { PannelloClusterTotale } from './ClusterTotale';
-import { ChiediGuardaNote } from './RichiestaNote';
+import { ChiediGuardaNote, quandoBreve } from './RichiestaNote';
 import { NotaSchedeCliente } from './NotaSchede';
 import {
   impostaSuono,
@@ -131,6 +133,13 @@ function volteScorsaCluster(storico: RegistroAllenamento[], fatteOggi: number) {
   return { scorsa, esito };
 }
 
+// "recupero 2 min", "recupero 1:30 min", "recupero 45 s"
+function recuperoBreve(secondi: number): string {
+  if (secondi <= 0) return testoRecupero(secondi);
+  const { valore, unita } = recuperoInGrande(secondi);
+  return tr(`recupero ${valore} ${unita}`, `rest ${valore} ${unita}`);
+}
+
 function formattaTempo(secondi: number): string {
   const m = Math.floor(secondi / 60);
   const s = secondi % 60;
@@ -168,9 +177,9 @@ function Stepper({
   }
 
   return (
-    <div>
-      <span className="label text-center">{etichetta}</span>
-      <div className="flex items-stretch overflow-hidden rounded-xl border border-line bg-field transition focus-within:border-accent-strong focus-within:ring-2 focus-within:ring-accent-strong/15">
+    <div className="overflow-hidden rounded-xl border border-line bg-field transition focus-within:border-accent-strong focus-within:ring-2 focus-within:ring-accent-strong/15">
+      <span className="block pt-2 text-center text-xs font-medium text-muted">{etichetta}</span>
+      <div className="flex items-stretch">
         <button
           type="button"
           aria-label={tr(`Diminuisci ${etichetta}`, `Decrease ${etichetta}`)}
@@ -184,7 +193,7 @@ function Stepper({
           // solo cifre per le ripetizioni.
           inputMode={decimali ? 'decimal' : 'numeric'}
           aria-label={etichetta}
-          className={`w-full min-w-0 bg-transparent px-0 text-center font-bold tracking-tight tabular-nums text-ink outline-none ${compatto ? 'min-h-12 text-lg' : 'min-h-14 text-[clamp(1.05rem,5.2vw,1.5rem)]'}`}
+          className={`w-full min-w-0 bg-transparent px-0 text-center font-bold tracking-tight tabular-nums text-ink outline-none ${compatto ? 'min-h-11 text-lg' : `min-h-13 ${(valore || segnaposto).length > 4 ? 'text-[clamp(1.05rem,5vw,1.5rem)]' : 'text-[clamp(1.25rem,7vw,1.75rem)]'}`}`}
           value={valore}
           placeholder={segnaposto}
           onChange={(e) => onChange(e.target.value)}
@@ -351,24 +360,7 @@ function SerieRiga({ serie, etichetta, prima, record = false, onModificata, onEl
 // emom = giro in corso (da 1), giri totali e secondi per giro: a ogni scadenza parte il giro dopo da solo.
 type Timer = { nome: string; fine: number; totale: number; poi?: string; rp?: boolean; recuperoDopo?: number; cluster?: { fatte: number; totale: number; secondi: number }; emom?: { giro: number; giri: number; secondi: number }; clusterTot?: { fatte: number; totale: number } };
 
-// Icona altoparlante: con le onde se il suono è attivo, con la X se è silenziato.
-function IconaVolume({ muto }: { muto: boolean }) {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M11 5 6 9H3v6h3l5 4V5z" fill="currentColor" />
-      {muto ? (
-        <path d="m16 9 5 6m0-6-5 6" />
-      ) : (
-        <>
-          <path d="M15.5 8.5a5 5 0 0 1 0 7" />
-          <path d="M18.5 5.5a9 9 0 0 1 0 13" />
-        </>
-      )}
-    </svg>
-  );
-}
-
-export default function ClienteDashboard() {
+export default function ClienteDashboard({ onAllenamento }: { onAllenamento: (attivo: boolean) => void }) {
   const [schede, setSchede] = useState<Scheda[]>([]);
   const [caricamento, setCaricamento] = useState(true);
   const [errore, setErrore] = useState('');
@@ -391,6 +383,19 @@ export default function ClienteDashboard() {
   // Navigazione: null = home con l'elenco schede; un id = allenamento in corso su quella scheda.
   // Niente router: con due sole schermate basta uno stato.
   const [schedaAperta, setSchedaAperta] = useState<number | null>(null);
+  // App nasconde l'intestazione durante l'allenamento: in alto resta solo la barra della scheda.
+  const inAllenamento = schedaAperta !== null;
+  useEffect(() => {
+    onAllenamento(inAllenamento);
+    return () => onAllenamento(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inAllenamento]);
+  // Esercizi aperti: di solito solo quello da fare adesso, gli altri sono una riga (un tocco li apre).
+  const [aperti, setAperti] = useState<Set<number>>(new Set());
+  // Esercizio di cui si stanno correggendo le serie di oggi.
+  const [correggi, setCorreggi] = useState<number | null>(null);
+  // Home: riga "Chiedi al trainer di guardare le note" aperta.
+  const [chiediNote, setChiediNote] = useState(false);
   // Allenamenti conclusi, salvati nel database (il trainer li vede).
   const [sessioni, setSessioni] = useState<SessioneAllenamento[]>([]);
   // Sessione appena chiusa: la mostriamo in home come riepilogo.
@@ -780,7 +785,7 @@ export default function ClienteDashboard() {
     setTimeout(() => document.getElementById(`esercizio-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   }
 
-  // +10 / +15 / -10 / -15 secondi. Togliendo non si va sotto zero (a zero il recupero finisce).
+  // +15 / -15 secondi. Togliendo non si va sotto zero (a zero il recupero finisce).
   function cambiaTempo(secondi: number) {
     sbloccaAudio();
     const adesso = Date.now();
@@ -806,15 +811,6 @@ export default function ClienteDashboard() {
     setSuono(attivo);
     impostaSuono(attivo);
     if (attivo) provaSuono();
-  }
-
-  function cambiaVolume(valore: number) {
-    setVolume(valore);
-    impostaVolume(valore);
-    if (!suono && valore > 0) {
-      setSuono(true);
-      impostaSuono(true);
-    }
   }
 
   // Riprova a caricare lo storico di un esercizio che all'inizio non era arrivato.
@@ -912,6 +908,7 @@ export default function ClienteDashboard() {
       setNota((prev) => ({ ...prev, [es.id]: '' }));
       // Giri finiti: se l'EMOM non corre più, parte il recupero prima del prossimo esercizio
       if (!timer?.emom && es.recuperoSecondi > 0) avviaRecupero(es.nome, es.recuperoSecondi);
+      avanza(es, pianoSerie(es).length);
     } catch (err) {
       setErroreEsercizio({ id: es.id, testo: erroreSerie(err) });
     } finally {
@@ -921,6 +918,23 @@ export default function ClienteDashboard() {
         return s;
       });
     }
+  }
+
+  // Finito un esercizio si chiude e si apre il prossimo da fare: prima nel suo gruppo (superset),
+  // poi quelli dopo nella scheda, infine quelli saltati prima.
+  function avanza(es: Esercizio, fatteOggi: number) {
+    const lista = schede.find((sc) => sc.esercizi.some((e) => e.id === es.id))?.esercizi ?? [es];
+    const indice = lista.findIndex((e) => e.id === es.id);
+    const restano = (j: number) =>
+      (lista[j].id === es.id ? fatteOggi : (storici[lista[j].id] || []).filter((x) => eOggi(x.data)).length) < pianoSerie(lista[j]).length;
+    const nelGruppo = prossimoPasso(lista, indice, restano, 0).prossimo;
+    const altri = lista.map((_, k) => (indice + 1 + k) % lista.length).find(restano);
+    const j = nelGruppo ?? altri;
+    if (j === indice) return;
+    if (nelGruppo === null) setAvviso(null); // superset finito: via l'avviso "tocca a…"
+    setCorreggi(null);
+    setAperti(new Set(j === undefined ? [] : [lista[j].id]));
+    if (j !== undefined) vaiAEsercizio(lista[j].id);
   }
 
   // forza: cluster a totale, reps = somma delle mini-serie e nota = "12+5+4…" (le reps a schermo non contano)
@@ -958,7 +972,7 @@ export default function ClienteDashboard() {
         const fatta = `${scriviNumero(nuovo.pesoUsato)} kg × ${nuovo.repsFatte}`;
         setErroreEsercizio({
           id: es.id,
-          testo: tr(`La serie di prima era già stata salvata (${fatta}). Se è sbagliata, correggila dall’elenco delle serie.`, `The previous set had already been saved (${fatta}). If it’s wrong, correct it from the list of sets.`),
+          testo: tr(`La serie di prima era già stata salvata (${fatta}). Se è sbagliata, tocca "Correggi serie".`, `The previous set had already been saved (${fatta}). If it’s wrong, tap "Edit sets".`),
         });
       }
       // Aggiungiamo il nuovo record allo storico locale invece di ricaricare tutto.
@@ -975,6 +989,8 @@ export default function ClienteDashboard() {
       // Le reps passano a quelle della prossima serie
       // (utile quando la prossima ha reps diverse, o è "Max" → campo vuoto).
       if (prossima) setReps((prev) => ({ ...prev, [es.id]: repsDiPartenza(prossima) }));
+
+      avanza(es, fatteOggi);
 
       // EMOM: tra un giro e l'altro decide il timer dell'EMOM, non il recupero.
       // Dopo l'ultimo giro parte il recupero solo se l'EMOM non sta ancora correndo.
@@ -1013,7 +1029,6 @@ export default function ClienteDashboard() {
           setTimer(null);
           setAvviso(etichetta);
         }
-        vaiAEsercizio(successivo.id);
       }
       return true;
     } catch (err) {
@@ -1056,6 +1071,17 @@ export default function ClienteDashboard() {
 
   function apriScheda(id: number) {
     setRiepilogo(null);
+    // Il volume si può essere cambiato nelle Impostazioni
+    setSuono(suonoAttivo());
+    setVolume(leggiVolume());
+    // Si apre sull'esercizio da fare: il primo non finito (in un superset, quello più indietro).
+    const lista = schede.find((s) => s.id === id)?.esercizi ?? [];
+    const fatte = (e: Esercizio) => (storici[e.id] || []).filter((x) => eOggi(x.data)).length;
+    const primo = lista.findIndex((e) => fatte(e) < pianoSerie(e).length);
+    const g = gruppiCollegati(lista)[primo];
+    const candidati = g ? lista.slice(g.inizio, g.fine + 1).filter((e) => fatte(e) < pianoSerie(e).length) : lista.slice(primo, primo + 1);
+    const scelto = primo < 0 ? undefined : candidati.reduce((a, b) => (fatte(b) < fatte(a) ? b : a));
+    setAperti(new Set(scelto ? [scelto.id] : []));
     setErroreEsercizio(null);
     setSchedaAperta(id);
     vaiInCima();
@@ -1067,6 +1093,7 @@ export default function ClienteDashboard() {
     setNotaAperta(null);
     setProgressiAperti(null);
     setNoteAperte(null);
+    setCorreggi(null);
     setSchedaAperta(null);
     vaiInCima();
   }
@@ -1204,32 +1231,52 @@ export default function ClienteDashboard() {
     );
   }
 
-  // ---------- HOME: elenco delle schede ----------
+  // ---------- HOME: la scheda da fare in primo piano, poi le altre ----------
   if (schedaAperta === null) {
+    const stati = schede.map((scheda) => ({ scheda, ...statoScheda(scheda), sessioneOggi: sessioneDiOggi(scheda.id) }));
+    const idProssima = prossimaScheda(stati.map((x) => ({ id: x.scheda.id, ultimaData: x.ultimaData, iniziataOggi: x.serieFatte > 0, chiusaOggi: !!x.sessioneOggi })));
+    const prossima = stati.find((x) => x.scheda.id === idProssima)!;
+    const altre = stati.filter((x) => x !== prossima);
+    const allenatoOggi = stati.some((x) => x.sessioneOggi);
+    const quando = (d: Date | null) =>
+      d
+        ? `${tr('Ultima volta', 'Last time')} ${eOggi(d.toISOString()) ? tr('oggi', 'today') : d.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' })}`
+        : tr('Non ancora iniziata', 'Not started yet');
+    const contenuto = (x: (typeof stati)[number]) => {
+      const n = x.scheda.esercizi.length;
+      return tr(`${n} ${n === 1 ? 'esercizio' : 'esercizi'}, ${x.serieTotali} serie`, `${n} ${n === 1 ? 'exercise' : 'exercises'}, ${x.serieTotali} sets`);
+    };
+    // Schede già chiuse oggi: il feedback si può lasciare o correggere anche dopo
+    const tastoFeedback = (x: (typeof stati)[number]) =>
+      x.sessioneOggi && riepilogo?.id !== x.sessioneOggi.id ? (
+        <button
+          type="button"
+          className="btn-ghost min-h-11 w-full text-sm"
+          onClick={() => {
+            setRiepilogo(x.sessioneOggi!);
+            vaiInCima();
+          }}
+        >
+          {x.sessioneOggi.fatica != null || x.sessioneOggi.nota ? tr('Vedi il tuo feedback', 'See your feedback') : tr('Com’è andata? Lascia un feedback', 'How did it go? Leave feedback')}
+        </button>
+      ) : null;
+    // Solo chi si allena da solo: modifica e archivia le sue schede
+    const tastiAutonomo = (scheda: Scheda) =>
+      autonomo ? (
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn-ghost min-h-11 px-3 text-sm" onClick={() => setEditor(scheda)}>{tr('Modifica', 'Edit')}</button>
+          <button type="button" className={`${daArchiviare === scheda.id ? 'btn-danger' : 'btn-ghost'} min-h-11 px-3 text-sm`} onClick={() => archivia(scheda.id)}>
+            {daArchiviare === scheda.id ? tr('Sicuro? Tocca ancora', 'Sure? Tap again') : tr('Archivia', 'Archive')}
+          </button>
+        </div>
+      ) : null;
+    const rigaMenu = 'flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left';
     return (
-      <div className="space-y-7 pb-24 sm:pb-0">
+      <div className="max-w-3xl space-y-4 pb-24 sm:pb-0">
         {barra}
         {errore && <p className="alert-error">{errore}</p>}
 
-        <p className="text-sm capitalize text-muted">{new Date().toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-
-        <div className="grid grid-cols-3 gap-3 sm:gap-4">
-          <div className="card !p-4 sm:!p-5">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted">{tr('Le tue schede', 'Your programmes')}</p>
-            <p className="mt-2 text-4xl font-black tabular-nums tracking-tight">{schede.length}</p>
-          </div>
-          <div className="card border-accent-strong bg-accent !p-4 text-accent-ink sm:!p-5">
-            <p className="text-xs font-semibold uppercase tracking-wide">{tr('Serie oggi', 'Sets today')}</p>
-            <p className="mt-2 text-4xl font-black tabular-nums tracking-tight">{schede.reduce((totale, scheda) => totale + statoScheda(scheda).serieFatte, 0)}</p>
-          </div>
-          <div className="card !p-4 sm:!p-5">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted">{tr('Sessioni concluse', 'Sessions done')}</p>
-            <p className="mt-2 text-4xl font-black tabular-nums tracking-tight">{sessioni.length}</p>
-          </div>
-        </div>
-
-        {/* "Guarda le mie note": il trainer lo vede sul nome del cliente e con un avviso nell'app */}
-        {me?.ruolo === 'CLIENTE' && me.trainer && <ChiediGuardaNote me={me} onAggiornato={setMe} />}
+        <RigaSettimana giorni={settimana([...Object.values(storici).flat().map((x) => x.data), ...sessioni.map((x) => x.completataIl)])} />
 
         {riepilogo && (
           <div className="card border-success/40 bg-success-soft">
@@ -1310,108 +1357,96 @@ export default function ClienteDashboard() {
         )}
 
         <div className="space-y-4">
-          <div>
-            <h2 className="text-2xl font-black uppercase tracking-tight sm:text-3xl">{tr('Il tuo programma', 'Your plan')}</h2>
-            <p className="mt-1 text-sm text-muted">
-              {autonomo
-                ? tr('Le schede che ti sei creato', 'The programmes you created')
-                : tr('Le schede preparate dal tuo trainer.', 'The programmes your trainer prepared.')}
-            </p>
-          </div>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            {puoCreare && (
-              <button type="button" className="btn-primary w-full sm:w-auto" onClick={() => setEditor('nuova')}>{tr('+ Nuova scheda', '+ New programme')}</button>
-            )}
-            {/* Tutti gli esercizi con le serie di tutte le schede, anche quelle vecchie */}
-            <button type="button" className="btn-secondary w-full sm:w-auto" onClick={() => setStoricoPesi(true)}>{tr('📈 Storico pesi', '📈 Weight history')}</button>
-          </div>
-          {storicoPesi && <StoricoPesi onChiudi={() => setStoricoPesi(false)} />}
-          {oltreGratis && cartaPro}
           {/* Nota del trainer sulle schede (es. "valide fino al 17/01") */}
           {me?.ruolo === 'CLIENTE' && me.trainer && <NotaSchedeCliente testo={me.notaSchede} />}
-          <div className="grid gap-4 md:grid-cols-2">
-          {schede.map((scheda) => {
-            const { serieFatte, serieTotali, ultimaData } = statoScheda(scheda);
-            const iniziataOggi = serieFatte > 0;
-            const sessioneOggi = sessioneDiOggi(scheda.id);
-            const chiusaOggi = sessioneOggi !== undefined;
-            return (
-              <article key={scheda.id} className="card flex flex-col gap-5 border-t-2 border-t-accent/70 transition hover:border-accent-strong/70">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <h3 className="text-2xl font-black uppercase tracking-tight">{scheda.nome}</h3>
-                    <p className="mt-1 text-sm text-muted">
-                      {tr(`${scheda.esercizi.length} esercizi · ${serieTotali} serie`, `${scheda.esercizi.length} exercises · ${serieTotali} sets`)}
-                    </p>
-                  </div>
-                  {chiusaOggi ? (
-                    <span className="chip shrink-0 bg-success-soft text-success">{tr('Completata oggi', 'Done today')}</span>
-                  ) : (
-                    iniziataOggi && (
-                      <span className="chip shrink-0 bg-accent-soft text-accent-strong">
-                        {serieFatte}/{serieTotali} {tr('oggi', 'today')}
-                      </span>
-                    )
-                  )}
+
+          {/* La scheda da fare */}
+          <section className="space-y-4 rounded-2xl border border-accent-strong bg-surface p-4 sm:p-6" data-prossima>
+            <div>
+              <p className="text-sm font-semibold text-accent-strong">
+                {prossima.sessioneOggi
+                  ? tr('Completata oggi', 'Done today')
+                  : prossima.serieFatte > 0
+                    ? tr('Allenamento in corso', 'Workout in progress')
+                    : allenatoOggi
+                      ? tr('La prossima volta', 'Next time')
+                      : tr('Tocca a questa', 'Up next')}
+              </p>
+              <h2 className="text-3xl leading-tight font-extrabold break-words sm:text-4xl">{prossima.scheda.nome}</h2>
+              <p className="mt-1 text-sm text-muted">
+                {contenuto(prossima)}. {prossima.serieFatte > 0 ? tr(`Fatte oggi: ${prossima.serieFatte}`, `Done today: ${prossima.serieFatte}`) : quando(prossima.ultimaData)}
+              </p>
+            </div>
+            {prossima.serieFatte > 0 && (
+              <div className="h-1.5 overflow-hidden rounded-full bg-line" role="progressbar" aria-label={tr(`Avanzamento ${prossima.scheda.nome}`, `Progress ${prossima.scheda.nome}`)} aria-valuenow={prossima.serieFatte} aria-valuemin={0} aria-valuemax={prossima.serieTotali}>
+                <div className="h-full rounded-full bg-accent" style={{ width: `${(prossima.serieFatte / prossima.serieTotali) * 100}%` }} />
+              </div>
+            )}
+            <AnteprimaEsercizi nomi={prossima.scheda.esercizi.map((e) => e.nome)} />
+            <button
+              type="button"
+              className={`${prossima.sessioneOggi || (allenatoOggi && prossima.serieFatte === 0) ? 'btn-secondary' : 'btn-primary'} min-h-14 w-full text-base`}
+              onClick={() => apriScheda(prossima.scheda.id)}
+            >
+              {prossima.sessioneOggi
+                ? tr('Riprendi allenamento', 'Resume workout')
+                : prossima.serieFatte > 0
+                  ? tr('Continua allenamento', 'Continue workout')
+                  : tr('Inizia allenamento', 'Start workout')}
+            </button>
+            {tastoFeedback(prossima)}
+            {tastiAutonomo(prossima.scheda)}
+          </section>
+
+          {/* Le altre schede: un tocco e si aprono */}
+          {altre.map((x) => (
+            <article key={x.scheda.id} className="overflow-hidden rounded-2xl border border-line bg-surface">
+              <button type="button" className={`${rigaMenu} justify-between transition-colors hover:bg-surface-2`} onClick={() => apriScheda(x.scheda.id)}>
+                <span className="min-w-0">
+                  <span className="block text-lg font-bold break-words">{x.scheda.nome}</span>
+                  <span className="block text-sm text-muted">
+                    {contenuto(x)}. {x.sessioneOggi ? <span className="font-semibold text-success">{tr('Completata oggi', 'Done today')}</span> : quando(x.ultimaData)}
+                  </span>
+                </span>
+                <Freccia />
+              </button>
+              {(autonomo || (x.sessioneOggi && riepilogo?.id !== x.sessioneOggi.id)) && (
+                <div className="space-y-2 px-4 pb-3">
+                  {tastoFeedback(x)}
+                  {tastiAutonomo(x.scheda)}
                 </div>
+              )}
+            </article>
+          ))}
 
-                <div className="rounded-xl bg-surface-2 px-4 py-3">
-                  <div className="mb-2 flex items-center justify-between gap-3 text-xs font-medium text-muted">
-                    <span>{tr('Avanzamento di oggi', 'Today’s progress')}</span>
-                    <span className="tabular-nums text-ink">{serieFatte} / {serieTotali} {tr('serie', 'sets')}</span>
-                  </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-line" role="progressbar" aria-label={tr(`Avanzamento ${scheda.nome}`, `Progress ${scheda.nome}`)} aria-valuenow={serieFatte} aria-valuemin={0} aria-valuemax={serieTotali}>
-                    <div className="h-full rounded-full bg-accent" style={{ width: `${serieTotali ? (serieFatte / serieTotali) * 100 : 0}%` }} />
-                  </div>
-                </div>
+          {puoCreare && (
+            <button type="button" className="btn-secondary min-h-12 w-full" onClick={() => setEditor('nuova')}>{tr('+ Nuova scheda', '+ New programme')}</button>
+          )}
+          {oltreGratis && cartaPro}
 
-                {autonomo && (
-                  <div className="flex flex-wrap gap-2">
-                    <button type="button" className="btn-ghost min-h-10 px-3 text-sm" onClick={() => setEditor(scheda)}>{tr('Modifica', 'Edit')}</button>
-                    <button type="button" className={daArchiviare === scheda.id ? 'btn-danger min-h-10 px-3 text-sm' : 'btn-ghost min-h-10 px-3 text-sm'} onClick={() => archivia(scheda.id)}>
-                      {daArchiviare === scheda.id ? tr('Sicuro? Tocca ancora', 'Sure? Tap again') : tr('Archivia', 'Archive')}
-                    </button>
-                  </div>
-                )}
+          {/* "Guarda le mie note" già inviata: resta in vista finché il trainer non le guarda */}
+          {me?.ruolo === 'CLIENTE' && me.trainer && me.richiestaNoteIl && <ChiediGuardaNote me={me} onAggiornato={setMe} />}
 
-                <p className="mt-auto text-sm text-muted">
-                  {ultimaData
-                    ? `${tr('Ultimo allenamento', 'Last workout')}: ${ultimaData.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}`
-                    : tr('Non ancora iniziata', 'Not started yet')}
-                </p>
-
-                {/* Già chiusa oggi → "Riprendi" riapre la scheda (senza cancellare nulla);
-                    iniziata ma non chiusa → "Continua"; altrimenti → "Inizia". */}
-                {sessioneOggi ? (
-                  <div className="space-y-2">
-                    <button
-                      className="btn-secondary min-h-14 w-full text-base"
-                      onClick={() => riprendiAllenamento(scheda.id)}
-                    >
-                      {tr('Riprendi allenamento', 'Resume workout')}
-                    </button>
-                    {/* Il feedback si può lasciare (o correggere) anche dopo aver chiuso il riepilogo */}
-                    {riepilogo?.id !== sessioneOggi.id && (
-                      <button
-                        className="btn-ghost min-h-11 w-full text-sm"
-                        onClick={() => {
-                          setRiepilogo(sessioneOggi);
-                          vaiInCima();
-                        }}
-                      >
-                        {sessioneOggi.fatica != null || sessioneOggi.nota ? tr('Vedi il tuo feedback', 'See your feedback') : tr('Com’è andata? Lascia un feedback', 'How did it go? Leave feedback')}
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  <button className="btn-primary min-h-14 w-full text-base" onClick={() => apriScheda(scheda.id)}>
-                    {iniziataOggi ? tr('Continua allenamento', 'Continue workout') : tr('Inizia allenamento', 'Start workout')}
-                  </button>
-                )}
-              </article>
-            );
-          })}
+          <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+            {/* Tutti gli esercizi con le serie di tutte le schede, anche quelle vecchie */}
+            <button type="button" className={`${rigaMenu} transition-colors hover:bg-surface-2`} onClick={() => setStoricoPesi(true)}>
+              <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-accent-strong" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 3v18h18" /><path d="m7 15 4-4 3 3 5-6" /></svg>
+              <span className="min-w-0 flex-1 font-semibold">{tr('Storico pesi', 'Weight history')}</span>
+              <Freccia />
+            </button>
+            {me?.ruolo === 'CLIENTE' && me.trainer && !me.richiestaNoteIl && (
+              <button type="button" className={`${rigaMenu} transition-colors hover:bg-surface-2`} aria-expanded={chiediNote} onClick={() => setChiediNote(!chiediNote)}>
+                <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-accent-strong" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">{tr(`Fai vedere le note a ${me.trainer.nome}`, `Show your notes to ${me.trainer.nome}`)}</span>
+                  {me.noteVisteIl && <span className="block text-sm text-muted">{tr(`Le ha guardate ${quandoBreve(me.noteVisteIl)}`, `Looked at them ${quandoBreve(me.noteVisteIl)}`)}</span>}
+                </span>
+                <Freccia giu={!chiediNote} su={chiediNote} />
+              </button>
+            )}
           </div>
+          {me?.ruolo === 'CLIENTE' && me.trainer && !me.richiestaNoteIl && chiediNote && <ChiediGuardaNote me={me} onAggiornato={setMe} />}
+          {storicoPesi && <StoricoPesi onChiudi={() => setStoricoPesi(false)} />}
           {/* Archivio delle schede personali: si ripristinano con un tocco */}
           {autonomo && (
             <div className="space-y-2">
@@ -1435,34 +1470,37 @@ export default function ClienteDashboard() {
   // ---------- ALLENAMENTO sulla scheda aperta ----------
   return (
     // Spazio in fondo quando c'è la barra del timer, così non copre l'ultimo esercizio.
-    <div className={`mx-auto max-w-3xl space-y-6 ${timer ? (timer.rp || timer.cluster || timer.emom ? 'pb-80' : 'pb-64') : avviso ? 'pb-32' : ''}`}>
-      {errore && <p className="alert-error">{errore}</p>}
-
-      <button className="btn-ghost -mt-2" onClick={tornaAllaHome}>
-        {tr('← Le mie schede', '← My programmes')}
-      </button>
-
+    <div className={`mx-auto max-w-3xl space-y-4 ${timer ? (timer.rp || timer.cluster || timer.emom ? 'pb-56' : 'pb-40') : avviso ? 'pb-32' : ''}`}>
       {schede.filter((s) => s.id === schedaAperta).map((scheda) => {
         const { serieFatte, serieTotali } = statoScheda(scheda);
 
         return (
-          <section key={scheda.id} className="space-y-5">
-            {/* Intestazione scheda con avanzamento della giornata */}
-            <div className="rounded-2xl border border-line border-l-4 border-l-accent bg-surface p-5 sm:p-6">
-              <p className="mb-3 text-xs font-bold uppercase tracking-[0.14em] text-accent-strong">{tr('Il tuo allenamento', 'Your workout')}</p>
-              <div className="flex flex-wrap items-end justify-between gap-3">
-                <h2 className="text-3xl font-black uppercase tracking-tight sm:text-4xl">{scheda.nome}</h2>
-                <span className="shrink-0 text-sm text-soft">
-                  <span className="font-bold text-ink">{serieFatte}</span>/{serieTotali} {tr('serie oggi', 'sets today')}
+          <section key={scheda.id} className="space-y-3">
+            {/* Barra in alto, sempre visibile: indietro, scheda, serie fatte, suono del timer */}
+            <div className="sticky top-0 z-10 -mx-4 border-b border-line bg-surface/95 px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-3 backdrop-blur sm:-mx-6 sm:px-6">
+              <div className="flex items-center gap-1">
+                <button type="button" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-ink hover:bg-surface-2" aria-label={tr('Torna alle mie schede', 'Back to my programmes')} onClick={tornaAllaHome}>
+                  <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
+                </button>
+                <h2 className="min-w-0 flex-1 truncate text-lg font-extrabold">{scheda.nome}</h2>
+                <span className="shrink-0 text-sm text-muted tabular-nums">
+                  <span className="font-bold text-ink">{serieFatte}</span> {tr(`di ${serieTotali} serie`, `of ${serieTotali} sets`)}
                 </span>
+                <button
+                  type="button"
+                  onClick={cambiaMuto}
+                  aria-label={muto ? tr('Riattiva il suono del timer', 'Turn the timer sound back on') : tr('Silenzia il timer', 'Mute the timer')}
+                  aria-pressed={muto}
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl hover:bg-surface-2 ${muto ? 'text-muted' : 'text-soft'}`}
+                >
+                  <IconaVolume muto={muto} />
+                </button>
               </div>
-              <div className="mt-4 h-2 overflow-hidden rounded-full bg-accent/10" role="progressbar" aria-label={tr('Serie completate oggi', 'Sets completed today')} aria-valuenow={serieFatte} aria-valuemin={0} aria-valuemax={serieTotali}>
-                <div
-                  className="h-full rounded-full bg-accent transition-all duration-500"
-                  style={{ width: `${serieTotali ? (serieFatte / serieTotali) * 100 : 0}%` }}
-                />
+              <div className="mx-2 mt-1 h-1.5 overflow-hidden rounded-full bg-line" role="progressbar" aria-label={tr('Serie completate oggi', 'Sets completed today')} aria-valuenow={serieFatte} aria-valuemin={0} aria-valuemax={serieTotali}>
+                <div className="h-full rounded-full bg-accent transition-all duration-500" style={{ width: `${serieTotali ? (serieFatte / serieTotali) * 100 : 0}%` }} />
               </div>
             </div>
+            {errore && <p className="alert-error">{errore}</p>}
 
             {scheda.esercizi.map((es, indice) => {
               const storico = storici[es.id] || [];
@@ -1472,6 +1510,8 @@ export default function ClienteDashboard() {
               const prossima = piano[oggi]; // undefined se l'esercizio è finito
               // Recupero da far partire a mano. Se la serie da fare è un rest-pause, è la sua pausa
               // (si tocca arrivati a cedimento); altrimenti il recupero dell'ultima serie fatta.
+              const semplice = !es.emomSecondi && serieSemplici(piano);
+              const aperto = aperti.has(es.id);
               const pausaRp = prossima?.rpSecondi ?? null;
               const recuperoManuale = pausaRp ?? (oggi > 0 ? piano[oggi - 1]?.recuperoSecondi : undefined) ?? es.recuperoSecondi;
               const recuperoInCorso = timer !== null && timer.nome === es.nome;
@@ -1525,30 +1565,61 @@ export default function ClienteDashboard() {
                 )}
                 <article
                   id={`esercizio-${es.id}`}
-                  className={`card scroll-mt-4 space-y-5 transition ${completato ? 'border-success/30' : g ? 'border-accent-strong/50' : ''} ${
+                  className={`card scroll-mt-24 space-y-4 transition ${!aperto ? '!p-2.5' : ''} ${completato ? 'border-success/30' : g ? 'border-accent-strong/50' : ''} ${
                     g && g.posizione > 1 ? '!mt-2' : ''
                   }`}
                 >
-                  {/* Titolo + stato */}
-                  <header className="flex items-start gap-3">
-                    <span
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-base font-black ${
-                        completato ? 'bg-success-soft text-success' : 'bg-accent text-accent-ink'
-                      }`}
-                    >
-                      {completato ? '✓' : g ? sigla(g) : indice + 1}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <h3 className="text-lg leading-snug font-extrabold tracking-tight sm:text-xl">{es.nome}</h3>
-                      {/* Nei superset/jumpset si dice cosa viene dopo (il programma completo è sotto) */}
-                      {g && (
-                        <p className="mt-1 text-sm leading-relaxed text-soft">
-                          <span className="text-muted">{testoDopo}</span>
-                        </p>
-                      )}
-                    </div>
-                    <MiniaturaEsercizio nome={es.nome} />
+                  {/* Chiuso: una riga con nome e programma; un tocco lo apre. Aperto: tutto quello che serve per la serie */}
+                  <header className="flex items-center gap-3">
+                    {!aperto && <MiniaturaEsercizio nome={es.nome} piccola />}
+                    <h3 className="min-w-0 flex-1">
+                      <button
+                        type="button"
+                        className="flex min-h-11 w-full items-center gap-2 text-left"
+                        aria-expanded={aperto}
+                        onClick={() =>
+                          setAperti((prev) => {
+                            const n = new Set(prev);
+                            if (!n.delete(es.id)) n.add(es.id);
+                            return n;
+                          })
+                        }
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className={`block leading-snug font-extrabold tracking-tight break-words ${aperto ? 'text-xl sm:text-2xl' : 'text-base'}`}>
+                            {g && <span className="mr-1.5 text-accent-strong">{sigla(g)}</span>}
+                            {es.nome}
+                          </span>
+                          <span className="mt-0.5 block text-sm font-normal text-muted">
+                            {!aperto && completato ? (
+                              <span className="font-semibold text-success">{tr(`✓ ${oggi} di ${piano.length} serie fatte`, `✓ ${oggi} of ${piano.length} sets done`)}</span>
+                            ) : !aperto && oggi > 0 ? (
+                              tr(`${oggi} di ${piano.length} serie fatte`, `${oggi} of ${piano.length} sets done`)
+                            ) : (
+                              <>
+                                {riassuntoSerie(es)}
+                                {aperto && semplice && <> · {g ? testoDopo : recuperoBreve(es.recuperoSecondi)}</>}
+                                {aperto && !semplice && g && <> · {testoDopo}</>}
+                              </>
+                            )}
+                          </span>
+                          {aperto && ultimaVolta && !completato && (
+                            <span className="block text-sm font-normal text-muted">
+                              {tr('Ultima volta', 'Last time')}{' '}
+                              <span className="font-bold text-ink">
+                                {es.aTempo
+                                  ? `${ultimaVolta.pesoUsato > 0 ? `${scriviNumero(ultimaVolta.pesoUsato)} kg · ` : ''}${testoTempo(ultimaVolta.repsFatte)}`
+                                  : `${scriviNumero(ultimaVolta.pesoUsato)} kg × ${ultimaVolta.repsFatte}`}
+                              </span>
+                            </span>
+                          )}
+                        </span>
+                        {!aperto && <Freccia giu />}
+                      </button>
+                    </h3>
+                    {aperto && <MiniaturaEsercizio nome={es.nome} />}
                   </header>
+                  {aperto && (<>
 
                   {/* Le serie una per riga, nell'ordine: fatte in verde (peso × reps), quella di adesso evidenziata.
                       L'EMOM (anche 60 giri) resta con le caselle Giri · Reps · Ogni e i pallini. */}
@@ -1567,6 +1638,8 @@ export default function ClienteDashboard() {
                         ))}
                       </div>
                     </>
+                  ) : semplice ? (
+                    <SerieInRiga piano={piano} fatte={storico.filter((x) => eOggi(x.data))} />
                   ) : (
                     <ElencoSerie
                       piano={piano}
@@ -1580,30 +1653,6 @@ export default function ClienteDashboard() {
                     <div className="rounded-xl border-l-4 border-accent-strong bg-accent-soft px-3 py-2.5">
                       <p className="text-xs font-semibold tracking-wide text-accent-strong uppercase">{tr('Dal tuo trainer', 'From your trainer')}</p>
                       <p className="mt-1 text-sm leading-relaxed text-soft">{es.descrizione}</p>
-                    </div>
-                  )}
-
-                  {/* Serie già fatte oggi: si possono correggere o eliminare se c'è stato un errore */}
-                  {oggi > 0 && (
-                    <div>
-                      <p className="label">{tr('Serie di oggi', 'Today’s sets')}</p>
-                      <p className="-mt-1 mb-2 text-xs text-muted">{tr('Tocca la matita per correggere peso, ripetizioni o nota.', 'Tap the pencil to correct weight, reps or note.')}</p>
-                      <TabellaSerie conAzioni aTempo={!!es.aTempo}>
-                        {storico
-                          .filter((x) => eOggi(x.data))
-                          .map((s, i) => (
-                            <SerieRiga
-                              key={s.id}
-                              aTempo={!!es.aTempo}
-                              serie={s}
-                              etichetta={tr(`Serie ${i + 1}`, `Set ${i + 1}`)}
-                              prima={String(i + 1)}
-                              record={recordSerie.has(s.id)}
-                              onModificata={(nuova) => sostituisciSerie(es.id, nuova)}
-                              onEliminata={(id) => rimuoviSerie(es.id, id)}
-                            />
-                          ))}
-                      </TabellaSerie>
                     </div>
                   )}
 
@@ -1621,26 +1670,6 @@ export default function ClienteDashboard() {
                     <>
                       {/* Cosa fare nella prossima serie (cluster, + max, rp, Max, serie aggiunte) è già scritto nell'elenco qui sopra */}
                       {es.clusterTotale && clTot?.esito && <p className="rounded-xl bg-success-soft px-4 py-3 text-sm font-semibold text-soft">{clTot.esito}</p>}
-
-                      {ultimaVolta && (
-                        <p className="rounded-xl bg-surface-2 px-4 py-3 text-sm text-muted">
-                          {tr('Ultima volta', 'Last time')}:{' '}
-                          <span className="font-semibold text-soft">
-                            {es.aTempo
-                              ? `${ultimaVolta.pesoUsato > 0 ? `${scriviNumero(ultimaVolta.pesoUsato)} kg · ` : ''}${testoTempo(ultimaVolta.repsFatte)}`
-                              : `${scriviNumero(ultimaVolta.pesoUsato)} kg × ${ultimaVolta.repsFatte}`}
-                          </span>{' '}
-                          · {new Date(ultimaVolta.data).toLocaleDateString(locale, { day: '2-digit', month: '2-digit' })}
-                        </p>
-                      )}
-
-                      {/* Storico carichi sempre a vista: andamento e record; toccando si apre il dettaglio */}
-                      <StrisciaProgressi
-                        storico={storico}
-                        aperta={progressiAperti === es.id}
-                        onApri={() => setProgressiAperti(progressiAperti === es.id ? null : es.id)}
-                        aTempo={!!es.aTempo}
-                      />
 
                       {/* Le note dell'ultimo allenamento con note, ognuna accanto alla sua serie e al suo carico:
                           utili da rileggere prima di iniziare */}
@@ -1667,6 +1696,7 @@ export default function ClienteDashboard() {
                       )}
 
                       <div className={`grid gap-3 ${es.clusterTotale ? 'grid-cols-1' : 'grid-cols-2'}`}>
+                        <div className={es.aTempo ? 'col-span-2' : ''}>
                         <Stepper
                           etichetta={tr('Peso (kg)', 'Weight (kg)')}
                           valore={peso[es.id] || ''}
@@ -1675,6 +1705,7 @@ export default function ClienteDashboard() {
                           decimali
                           onChange={(v) => setPeso((prev) => ({ ...prev, [es.id]: v }))}
                         />
+                        </div>
                         {es.aTempo && (
                           <CampoTempo
                             valore={reps[es.id] || ''}
@@ -1751,7 +1782,7 @@ export default function ClienteDashboard() {
                       ) : null}
                       {/* Recupero anche a mano: ben visibile, per ricordare di rispettarlo tra una serie e l'altra.
                           (Dopo "Registra serie" parte comunque da solo.) */}
-                      {!es.emomSecondi && !es.clusterTotale && recuperoManuale > 0 && (!superset || pausaRp !== null) && (
+                      {!es.emomSecondi && !es.clusterTotale && pausaRp !== null && recuperoManuale > 0 && (
                         <button
                           type="button"
                           className="btn-secondary min-h-12 w-full gap-2"
@@ -1781,12 +1812,28 @@ export default function ClienteDashboard() {
                   )}
 
                   {/* Azioni secondarie, piccole e in basso: non rubano spazio al bottone principale */}
-                  <div className="flex flex-wrap gap-2 border-t border-line pt-3">
+                  <div className="grid grid-cols-2 gap-2 border-t border-line pt-3 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2 sm:flex">
                     {/* Solo link web normali: un link "javascript:" non viene mai reso cliccabile */}
                     {es.videoUrl && /^https?:\/\//i.test(es.videoUrl) && (
                       <a href={es.videoUrl} target="_blank" rel="noreferrer" className="btn-ghost flex-1">
                         {tr('Video esercizio', 'Exercise video')}
                       </a>
+                    )}
+                    {/* Recupero a mano (dopo "Registra serie" parte da solo) */}
+                    {!completato && !es.emomSecondi && !es.clusterTotale && !superset && pausaRp === null && recuperoManuale > 0 && !timer && (
+                      <button type="button" className="btn-ghost flex-1 whitespace-nowrap" onClick={() => avviaRecupero(es.nome, recuperoManuale)}>
+                        {tr(`Recupero ${formattaTempo(recuperoManuale)}`, `Rest ${formattaTempo(recuperoManuale)}`)}
+                      </button>
+                    )}
+                    {oggi > 0 && (
+                      <button
+                        type="button"
+                        className={`btn-ghost flex-1 whitespace-nowrap ${correggi === es.id ? 'bg-accent-soft text-accent-strong' : ''}`}
+                        aria-expanded={correggi === es.id}
+                        onClick={() => setCorreggi(correggi === es.id ? null : es.id)}
+                      >
+                        {tr('Correggi serie', 'Edit sets')}
+                      </button>
                     )}
                     {!completato && (
                       <button
@@ -1820,6 +1867,30 @@ export default function ClienteDashboard() {
                       </span>
                     </button>
                   </div>
+
+                  {/* Serie già fatte oggi: si possono correggere o eliminare se c'è stato un errore */}
+                  {oggi > 0 && correggi === es.id && (
+                    <div>
+                      <p className="label">{tr('Serie di oggi', 'Today’s sets')}</p>
+                      <p className="-mt-1 mb-2 text-xs text-muted">{tr('Tocca la matita per correggere peso, ripetizioni o nota.', 'Tap the pencil to correct weight, reps or note.')}</p>
+                      <TabellaSerie conAzioni aTempo={!!es.aTempo}>
+                        {storico
+                          .filter((x) => eOggi(x.data))
+                          .map((s, i) => (
+                            <SerieRiga
+                              key={s.id}
+                              aTempo={!!es.aTempo}
+                              serie={s}
+                              etichetta={tr(`Serie ${i + 1}`, `Set ${i + 1}`)}
+                              prima={String(i + 1)}
+                              record={recordSerie.has(s.id)}
+                              onModificata={(nuova) => sostituisciSerie(es.id, nuova)}
+                              onEliminata={(id) => rimuoviSerie(es.id, id)}
+                            />
+                          ))}
+                      </TabellaSerie>
+                    </div>
+                  )}
 
                   {/* Tutte le note scritte su questo esercizio, con data e serie: si possono anche correggere */}
                   {noteAperte === es.id && leMieNote.length > 0 && (
@@ -1878,6 +1949,7 @@ export default function ClienteDashboard() {
                       )}
                     </div>
                   )}
+                  </>)}
                 </article>
                 </Fragment>
               );
@@ -1885,9 +1957,8 @@ export default function ClienteDashboard() {
 
             {/* Fine allenamento: salva il riepilogo e torna alla home */}
             <div className="rounded-2xl border border-line bg-surface p-5 sm:p-6">
-              <h3 className="mb-2 text-xl font-black uppercase tracking-tight">{tr('Hai concluso per oggi?', 'Done for today?')}</h3>
+              <h3 className="mb-2 text-xl font-extrabold tracking-tight">{tr('Hai concluso per oggi?', 'Done for today?')}</h3>
               <p className="mb-4 text-sm leading-relaxed text-muted">{tr('Salva il riepilogo dell’allenamento per condividerlo con il tuo trainer.', 'Save the workout summary to share it with your trainer.')}</p>
-              {errore && <p className="alert-error">{errore}</p>}
               {serieFatte < serieTotali && (
                 <p className="mb-3 text-sm text-muted">
                   {tr(`Mancano ${serieTotali - serieFatte} serie: puoi chiudere lo stesso.`, `${serieTotali - serieFatte} sets left: you can finish anyway.`)}
@@ -1927,11 +1998,16 @@ export default function ClienteDashboard() {
 
       {/* Barra del recupero, fissa in basso dove arriva il pollice */}
       {timer && (
-        <div data-barra-timer className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-8px_30px_rgba(0,0,0,0.3)] backdrop-blur">
+        <div data-barra-timer className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_30px_rgba(0,0,0,0.3)] backdrop-blur">
           {/* La prima volta: "Ti avviso a fine recupero?" (notifica anche fuori dall'app) */}
           <DomandaNotifica />
-          {/* Riga del suono: altoparlante per silenziare e slider del volume */}
-          <div className="mx-auto flex max-w-3xl items-center gap-2">
+          <div className="absolute inset-x-0 top-0 h-1 bg-surface-2">
+            <div
+              className="h-full bg-accent transition-[width] duration-300 ease-linear"
+              style={{ width: `${timer.totale ? Math.max(0, Math.min(100, ((timer.fine - ora) / timer.totale) * 100)) : 0}%` }}
+            />
+          </div>
+          <div className="mx-auto max-w-3xl">
             <p className="min-w-0 flex-1 truncate text-xs text-muted">
               {timer.emom
                 ? recuperoFinito && timer.emom.giro >= timer.emom.giri
@@ -1954,37 +2030,6 @@ export default function ClienteDashboard() {
                   : tr('Recupero', 'Rest')}{' '}
               · {timer.nome}
             </p>
-            <button
-              type="button"
-              onClick={cambiaMuto}
-              aria-label={muto ? tr('Riattiva il suono del timer', 'Turn the timer sound back on') : tr('Silenzia il timer', 'Mute the timer')}
-              aria-pressed={muto}
-              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors ${
-                muto ? 'bg-surface-2 text-muted' : 'bg-accent-soft text-accent-strong'
-              }`}
-            >
-              <IconaVolume muto={muto} />
-            </button>
-            <input
-              type="range"
-              min={0}
-              max={100}
-              step={5}
-              value={muto ? 0 : volume}
-              aria-label={tr('Volume del timer', 'Timer volume')}
-              aria-valuetext={muto ? tr('silenziato', 'muted') : `${volume}%`}
-              onChange={(e) => cambiaVolume(Number(e.target.value))}
-              // anteprima del suono quando si lascia lo slider
-              onPointerUp={provaSuono}
-              onKeyUp={provaSuono}
-              className={`h-11 w-24 shrink-0 cursor-pointer accent-accent-strong min-[380px]:w-32 ${muto ? 'opacity-50' : ''}`}
-            />
-          </div>
-          <div className="mx-auto flex max-w-3xl items-center gap-3">
-            <div className="min-w-0 flex-1">
-              <p className={`text-4xl font-black tabular-nums ${recuperoFinito ? 'text-success' : 'text-accent-strong'}`}>
-                {timer.emom && recuperoFinito && timer.emom.giro >= timer.emom.giri ? tr('Fatto!', 'Done!') : recuperoFinito ? tr('Via!', 'Go!') : formattaTempo(secondiRimasti)}
-              </p>
               {timer.emom && recuperoFinito && timer.emom.giro >= timer.emom.giri ? (
                 <p className="truncate text-sm text-soft">{tr('Ora segna i giri fatti', 'Now log your rounds')}</p>
               ) : timer.poi && (
@@ -1992,8 +2037,26 @@ export default function ClienteDashboard() {
                   {tr('Poi', 'Next')}: <span className="font-bold text-ink">{timer.poi}</span>
                 </p>
               )}
+          </div>
+          <div className="mx-auto flex max-w-3xl items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <p className={`text-3xl leading-tight font-black tabular-nums ${recuperoFinito ? 'text-success' : 'text-accent-strong'}`}>
+                {timer.emom && recuperoFinito && timer.emom.giro >= timer.emom.giri ? tr('Fatto!', 'Done!') : recuperoFinito ? tr('Via!', 'Go!') : formattaTempo(secondiRimasti)}
+              </p>
             </div>
-            <button className="btn-secondary" onClick={() => setTimer(null)}>
+            {!recuperoFinito && !timer.clusterTot &&
+              [-15, 15].map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  className="btn-ghost shrink-0 px-3 tabular-nums"
+                  aria-label={s > 0 ? tr(`Aggiungi ${s} secondi`, `Add ${s} seconds`) : tr(`Togli ${-s} secondi`, `Remove ${-s} seconds`)}
+                  onClick={() => cambiaTempo(s)}
+                >
+                  {s > 0 ? `+${s}s` : `−${-s}s`}
+                </button>
+              ))}
+            <button className="btn-secondary shrink-0" onClick={() => setTimer(null)}>
               {recuperoFinito ? tr('Chiudi', 'Close') : tr('Salta', 'Skip')}
             </button>
           </div>
@@ -2019,27 +2082,6 @@ export default function ClienteDashboard() {
               </button>
             </div>
           ) : null}
-          {!recuperoFinito && !timer.clusterTot && (
-            <div className="mx-auto mt-3 grid max-w-3xl grid-cols-4 gap-2">
-              {[-15, -10, 10, 15].map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  className="btn-ghost px-0 tabular-nums"
-                  aria-label={s > 0 ? tr(`Aggiungi ${s} secondi`, `Add ${s} seconds`) : tr(`Togli ${-s} secondi`, `Remove ${-s} seconds`)}
-                  onClick={() => cambiaTempo(s)}
-                >
-                  {s > 0 ? `+${s}s` : `−${-s}s`}
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="mx-auto mt-3 h-1.5 max-w-3xl overflow-hidden rounded-full bg-surface-2">
-            <div
-              className="h-full rounded-full bg-accent transition-[width] duration-300 ease-linear"
-              style={{ width: `${timer.totale ? Math.max(0, Math.min(100, ((timer.fine - ora) / timer.totale) * 100)) : 0}%` }}
-            />
-          </div>
         </div>
       )}
     </div>

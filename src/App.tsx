@@ -11,7 +11,8 @@ import InformativaPrivacy from './Privacy';
 import RecuperoPassword from './RecuperoPassword';
 import AvvisoEmail from './AvvisoEmail';
 import { leggiSceltaTema, salvaSceltaTema, SceltaTema } from './tema';
-import { cambiaLingua, lingua, Lingua, tr } from './lingua';
+import { cambiaLingua, lingua, Lingua, locale, tr } from './lingua';
+import { ImpostazioneVolume } from './PezziCliente';
 
 // Scelta della lingua: due bottoni, ognuno scritto nella sua lingua. Cambiando, la pagina si ricarica.
 // "piccola": la versione discreta per la schermata di accesso, che non ruba la scena al bottone Accedi.
@@ -65,7 +66,7 @@ function SceltaLingua({ piccola = false }: { piccola?: boolean }) {
 }
 
 // Impostazioni: lingua e tema dell'app (salvati su questo telefono) e cambio password.
-function Impostazioni({ cliente, onCambiaPassword, onEliminaAccount, onPrivacy, onChiudi, onTrainerCambiato }: { cliente: boolean; onCambiaPassword: () => void; onEliminaAccount: () => void; onPrivacy: () => void; onChiudi: () => void; onTrainerCambiato: () => void }) {
+function Impostazioni({ cliente, onCambiaPassword, onEliminaAccount, onPrivacy, onChiudi, onTrainerCambiato, onEsci }: { onEsci: () => void; cliente: boolean; onCambiaPassword: () => void; onEliminaAccount: () => void; onPrivacy: () => void; onChiudi: () => void; onTrainerCambiato: () => void }) {
   const [tema, setTema] = useState<SceltaTema>(leggiSceltaTema);
   const opzioni: { valore: SceltaTema; nome: string; descrizione: string }[] = [
     { valore: 'automatico', nome: tr('Automatico', 'Automatic'), descrizione: tr('Come il telefono', 'Like your phone') },
@@ -107,6 +108,7 @@ function Impostazioni({ cliente, onCambiaPassword, onEliminaAccount, onPrivacy, 
         </div>
         <p className="mt-2 text-xs text-muted">{tr('Lingua e tema valgono per questo telefono o computer.', 'Language and theme apply to this phone or computer.')}</p>
       </fieldset>
+      {cliente && <ImpostazioneVolume />}
       {/* Solo clienti: notifica a fine recupero (anche fuori dall'app) */}
       {cliente && <ImpostazioneNotifica />}
       {/* Solo clienti: allenarsi da soli o con un trainer */}
@@ -114,6 +116,7 @@ function Impostazioni({ cliente, onCambiaPassword, onEliminaAccount, onPrivacy, 
       <div>
         <p className="label">Account</p>
         <button type="button" className="btn-secondary w-full" onClick={onCambiaPassword}>{tr('Cambia password', 'Change password')}</button>
+        {cliente && <button type="button" className="btn-secondary mt-2 w-full" onClick={onEsci}>{tr('Esci dall’account', 'Sign out')}</button>}
         <button type="button" className="btn-link mt-3 w-full text-sm" onClick={onPrivacy}>{tr('Informativa privacy', 'Privacy notice')}</button>
       </div>
       {/* In fondo e separato: un'azione definitiva non deve stare vicino a quelle di tutti i giorni */}
@@ -247,6 +250,8 @@ export default function App() {
   // Finestra "Cambia password" aperta dal bottone in alto (cambio volontario).
   const [cambioPasswordAperto, setCambioPasswordAperto] = useState(false);
   const [impostazioniAperte, setImpostazioniAperte] = useState(false);
+  // Durante l'allenamento del cliente l'intestazione lascia il posto alla barra della scheda.
+  const [inAllenamento, setInAllenamento] = useState(false);
   // Trainer registrato da solo e non ancora approvato: al posto della dashboard c'è la schermata d'attesa.
   const [inAttesa, setInAttesa] = useState(localStorage.getItem('inAttesa') === '1');
   // Due righe con cui un trainer senza invito si presenta all'amministratore.
@@ -611,8 +616,8 @@ export default function App() {
   return (
     <div className="min-h-screen">
       {/* pt con safe-area: se l'app è aggiunta alla schermata Home, non finisce sotto l'orologio */}
-      <header className="sticky top-0 z-10 border-b border-line bg-surface/95 pt-[env(safe-area-inset-top)] backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
+      <header className={`sticky top-0 z-10 border-b border-line bg-surface/95 pt-[env(safe-area-inset-top)] backdrop-blur ${inAllenamento ? 'hidden' : ''}`}>
+        <div className={`mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 sm:px-6 ${ruolo === 'TRAINER' ? 'py-4' : 'py-2 sm:py-4'}`}>
           <Brand compact />
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <div className="mr-1 hidden items-center gap-2.5 border-r border-line pr-4 sm:flex">
@@ -625,24 +630,29 @@ export default function App() {
                 <span className="hidden sm:inline">{tr('Impostazioni', 'Settings')}</span>
               </button>
             )}
-            <button type="button" className="btn-secondary px-3" onClick={handleLogout}>{tr('Esci', 'Sign out')}</button>
+            {/* Cliente sul telefono: "Esci" sta nelle Impostazioni, così non si tocca per sbaglio */}
+            <button type="button" className={`btn-secondary px-3 ${ruolo === 'CLIENTE' && !devoCambiarePassword ? 'max-sm:hidden' : ''}`} onClick={handleLogout}>{tr('Esci', 'Sign out')}</button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-7 sm:px-6 sm:py-10">
-        <div className="mb-7 sm:mb-9">
-          <p className="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-accent-strong">{ruolo === 'TRAINER' ? tr('Area trainer', 'Trainer area') : tr('Allenamento', 'Training')}</p>
+      <main className={`mx-auto max-w-6xl px-4 sm:px-6 ${inAllenamento ? 'pb-7' : ruolo === 'TRAINER' ? 'py-7 sm:py-10' : 'py-5 sm:py-10'}`}>
+        {ruolo === 'CLIENTE' && (
+          <div className={`mb-5 sm:mb-8 ${inAllenamento ? 'hidden' : ''}`}>
+            <p className="text-sm text-muted first-letter:uppercase">{new Date().toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+            <h1 className="break-words text-3xl leading-tight font-extrabold sm:text-4xl">{tr('Ciao', 'Hi')}, {nome}<span className="text-accent-strong">.</span></h1>
+          </div>
+        )}
+        {ruolo === 'TRAINER' && <div className="mb-7 sm:mb-9">
+          <p className="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-accent-strong">{tr('Area trainer', 'Trainer area')}</p>
           <h1 className="break-words text-3xl font-black uppercase tracking-[-0.045em] sm:text-4xl">{tr('Ciao', 'Hi')}, {nome}<span className="text-accent-strong">.</span></h1>
           <p className="mt-2 text-sm leading-6 text-muted sm:text-base">
-            {ruolo === 'TRAINER'
-              ? tr('Gestisci clienti, programmi e risultati.', 'Manage clients, programmes and results.')
-              : tr('Scegli la scheda. Registra le serie. Costruisci il prossimo risultato.', 'Pick your programme. Log your sets. Build your next result.')}
+            {tr('Gestisci clienti, programmi e risultati.', 'Manage clients, programmes and results.')}
           </p>
-        </div>
+        </div>}
 
         {/* Email non ancora confermata: un avviso, niente di bloccato */}
-        {!devoCambiarePassword && !inAttesa && <AvvisoEmail key={chiaveUtente} />}
+        <div className={inAllenamento ? 'hidden' : ''}>{!devoCambiarePassword && !inAttesa && <AvvisoEmail key={chiaveUtente} />}</div>
 
         {devoCambiarePassword ? (
           // Dopo un reset del trainer: prima la nuova password, poi l'app.
@@ -656,13 +666,17 @@ export default function App() {
               setChiaveUtente((k) => k + 1);
             }}
           />
-        ) : ruolo === 'TRAINER' ? <TrainerDashboard key={chiaveUtente} /> : <ClienteDashboard key={chiaveUtente} />}
+        ) : ruolo === 'TRAINER' ? <TrainerDashboard key={chiaveUtente} /> : <ClienteDashboard key={chiaveUtente} onAllenamento={setInAllenamento} />}
       </main>
 
       {impostazioniAperte && !cambioPasswordAperto && !devoCambiarePassword && (
         <Modal titleId="settings-title" onClose={() => setImpostazioniAperte(false)}>
           <Impostazioni
             cliente={ruolo === 'CLIENTE'}
+            onEsci={() => {
+              setImpostazioniAperte(false);
+              handleLogout();
+            }}
             onTrainerCambiato={() => {
               // La dashboard si ricarica: schede, sezioni e dati cambiano con il trainer.
               setImpostazioniAperte(false);
