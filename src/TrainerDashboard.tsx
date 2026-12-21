@@ -2127,7 +2127,8 @@ export default function TrainerDashboard({ onSchermo }: { onSchermo: (s: Schermo
                   <button type="button" className="btn-secondary mt-4" onClick={() => vai('inviti')}>{tr('Vai agli inviti', 'Go to invites')}</button>
                 </div>
               ) : (
-                <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                // grid-cols-1: senza, un'email lunga allargherebbe la lista oltre lo schermo
+                <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {clienti.map((c) => {
                     const numero = schede.filter((sc) => sc.clienteId === c.id).length;
                     return (
