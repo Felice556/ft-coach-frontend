@@ -31,6 +31,7 @@ const TIPI: Record<TipoMisura, InfoTipo> = {
   COSCIA: { titolo: tr('Coscia', 'Thigh'), unita: 'cm', chiScrive: 'TRAINER', min: 25, max: 120, esempio: tr('es. 58', 'e.g. 58') },
 };
 const CIRCONFERENZE: TipoMisura[] = ['TORACE', 'FIANCHI', 'BICIPITE', 'COSCIA'];
+const ALTRE: TipoMisura[] = ['MASSA_GRASSA', ...CIRCONFERENZE];
 
 function Grafico({ misure, info }: { misure: MisuraCorporea[]; info: InfoTipo }) {
   const COLORI = useColoriTema();
@@ -179,7 +180,10 @@ function SchedaMisura({
   const differenza = ultima && prima && ultima !== prima ? ultima.valore - prima.valore : null;
   const giaPresente = misure.find((m) => giornoDi(m.data) === giorno);
   const recenti = [...misure].reverse();
-  const mostrate = tutte ? recenti : recenti.slice(0, 5);
+  const poche = ruolo === 'CLIENTE' ? 3 : 5;
+  const mostrate = tutte ? recenti : recenti.slice(0, poche);
+  // Il cliente di solito scrive la misura di oggi: la data compare solo se serve un altro giorno.
+  const [altroGiorno, setAltroGiorno] = useState(ruolo === 'TRAINER');
 
   async function salva(e: React.FormEvent) {
     e.preventDefault();
@@ -205,6 +209,7 @@ function SchedaMisura({
       onCambiate([...altre, salvata].sort((a, b) => a.data.localeCompare(b.data)));
       setValore('');
       setGiorno(oggi());
+      setAltroGiorno(ruolo === 'TRAINER');
       setSalvato(true);
       setTimeout(() => setSalvato(false), 2500);
     } catch (err) {
@@ -215,6 +220,11 @@ function SchedaMisura({
   }
 
   const idCampo = `misura-${tipo}`;
+  const tastoSalva = (classi: string) => (
+    <button type="submit" className={`btn-primary ${classi}`} disabled={inInvio}>
+      {inInvio ? tr('Salvo…', 'Saving…') : salvato ? tr('Salvato ✓', 'Saved ✓') : giaPresente ? tr('Correggi', 'Correct') : tr('Salva', 'Save')}
+    </button>
+  );
   return (
     <article className="card space-y-4">
       {plicheAperte && clienteId !== undefined && (
@@ -256,11 +266,11 @@ function SchedaMisura({
         )}
       </header>
 
-      <Grafico misure={misure} info={info} />
+      {(ruolo === 'TRAINER' || misure.length > 0) && <Grafico misure={misure} info={info} />}
 
       {modificabile ? (
         <form onSubmit={salva} className="space-y-3" noValidate>
-          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] gap-3">
+          <div className={altroGiorno ? 'grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] gap-3' : 'grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2'}>
             <div>
               <label htmlFor={idCampo} className="label">
                 {tipo === 'PESO' ? tr('Peso (kg)', 'Weight (kg)') : tipo === 'MASSA_GRASSA' ? tr('Grasso (%)', 'Fat (%)') : `${info.titolo} (cm)`}
@@ -279,7 +289,8 @@ function SchedaMisura({
                 }}
               />
             </div>
-            <div>
+            {!altroGiorno && tastoSalva('min-h-12 px-5 text-base')}
+            {altroGiorno && <div>
               <label htmlFor={`${idCampo}-data`} className="label">{tr('Giorno', 'Day')}</label>
               <input
                 id={`${idCampo}-data`}
@@ -289,7 +300,7 @@ function SchedaMisura({
                 max={oggi()}
                 onChange={(e) => setGiorno(e.target.value)}
               />
-            </div>
+            </div>}
           </div>
           {giaPresente && (
             <p className="text-xs text-muted">
@@ -300,9 +311,12 @@ function SchedaMisura({
             </p>
           )}
           {errore && <p className="alert-error">{errore}</p>}
-          <button type="submit" className="btn-primary min-h-12 w-full" disabled={inInvio}>
-            {inInvio ? tr('Salvo…', 'Saving…') : salvato ? tr('Salvato ✓', 'Saved ✓') : giaPresente ? tr('Correggi', 'Correct') : tr('Salva', 'Save')}
-          </button>
+          {altroGiorno && tastoSalva('min-h-12 w-full')}
+          {ruolo === 'CLIENTE' && (
+            <button type="button" className="btn-link min-h-11 text-sm" onClick={() => { setAltroGiorno(!altroGiorno); setGiorno(oggi()); setErrore(''); }}>
+              {altroGiorno ? tr('Torna a oggi', 'Back to today') : tr('Segna un altro giorno', 'Log another day')}
+            </button>
+          )}
           {tipo === 'MASSA_GRASSA' && ruolo === 'TRAINER' && clienteId !== undefined && (
             <button type="button" className="btn-secondary min-h-12 w-full" onClick={() => setPlicheAperte(true)}>
               {tr('Calcola con le pliche', 'Calculate from skinfolds')}
@@ -319,7 +333,7 @@ function SchedaMisura({
         </p>
       )}
 
-      {misure.length > 0 && (
+      {misure.length > (ruolo === 'CLIENTE' && !modificabile ? 1 : 0) && (
         <div>
           <p className="label">{tr('Storico', 'History')}</p>
           <ul className="divide-y divide-line">
@@ -340,7 +354,7 @@ function SchedaMisura({
               />
             ))}
           </ul>
-          {recenti.length > 5 && (
+          {recenti.length > poche && (
             <button type="button" className="btn-link mt-2 text-sm" onClick={() => setTutte(!tutte)}>
               {tutte ? tr('Mostra meno', 'Show less') : tr(`Mostra tutte (${recenti.length})`, `Show all (${recenti.length})`)}
             </button>
@@ -367,6 +381,8 @@ export default function MisureCorporee({ ruolo, clienteId, nomeCliente, autonomo
     };
   }, [ruolo, clienteId]);
 
+  // Cliente: massa grassa e circonferenze sono caselle; toccandone una si aprono grafico e storico.
+  const [aperta, setAperta] = useState<TipoMisura | null>(null);
   const perTipo = (tipo: TipoMisura) => (misure ?? []).filter((m) => m.tipo === tipo);
   const aggiorna = (tipo: TipoMisura) => (nuove: MisuraCorporea[]) =>
     setMisure((prima) => [...(prima ?? []).filter((m) => m.tipo !== tipo), ...nuove]);
@@ -374,14 +390,64 @@ export default function MisureCorporee({ ruolo, clienteId, nomeCliente, autonomo
   return (
     <section id="corpo" className="scroll-mt-24 space-y-4" aria-labelledby="corpo-titolo">
       <div>
-        <p className="eyebrow mb-1">{ruolo === 'TRAINER' ? `${tr('Corpo', 'Body')} · ${nomeCliente ?? ''}` : tr('Composizione corporea', 'Body composition')}</p>
-        <h2 id="corpo-titolo" className={ruolo === 'TRAINER' ? 'section-title' : 'text-2xl font-black uppercase tracking-tight sm:text-3xl'}>
+        {ruolo === 'TRAINER' && <p className="eyebrow mb-1">{tr('Corpo', 'Body')} · {nomeCliente ?? ''}</p>}
+        <h2 id="corpo-titolo" className={ruolo === 'TRAINER' ? 'section-title' : 'text-3xl leading-tight font-extrabold sm:text-4xl'}>
           {ruolo === 'TRAINER' ? tr('Peso, massa grassa e circonferenze', 'Weight, body fat and circumferences') : tr('Il tuo corpo', 'Your body')}
         </h2>
       </div>
       {errore && <p className="alert-error">{errore}</p>}
       {!misure && !errore && <p className="py-6 text-center text-sm text-muted">{tr('Carico le misure…', 'Loading measurements…')}</p>}
-      {misure && (
+      {misure && ruolo === 'CLIENTE' && (
+        <div className="grid items-start gap-4 md:grid-cols-2">
+          <SchedaMisura tipo="PESO" misure={perTipo('PESO')} ruolo={ruolo} autonomo={autonomo} onCambiate={aggiorna('PESO')} />
+          <div className="space-y-3">
+            <h3 className="text-lg font-extrabold tracking-tight">{tr('Le altre misure', 'Other measurements')}</h3>
+            <div className="grid grid-cols-2 gap-3">
+              {ALTRE.map((tipo) => {
+                const m = perTipo(tipo);
+                const ultima = m.at(-1);
+                const diff = ultima && m.length > 1 ? ultima.valore - m[0].valore : null;
+                return (
+                  <button
+                    key={tipo}
+                    type="button"
+                    aria-expanded={aperta === tipo}
+                    onClick={() => {
+                      setAperta(aperta === tipo ? null : tipo);
+                      // dopo il render: la misura aperta sta sotto le caselle, la portiamo in vista
+                      if (aperta !== tipo) setTimeout(() => document.getElementById('misura-aperta')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+                    }}
+                    className={`flex min-h-24 flex-col items-start rounded-2xl border bg-surface p-4 text-left transition-colors hover:border-accent-strong ${aperta === tipo ? 'border-accent-strong' : 'border-line'}`}
+                  >
+                    <span className="block text-sm text-muted">{TIPI[tipo].titolo}</span>
+                    <span className="mt-0.5 block text-2xl font-extrabold tabular-nums">
+                      {ultima ? numero(ultima.valore) : '—'}
+                      {ultima && <span className="text-sm font-semibold text-muted"> {TIPI[tipo].unita}</span>}
+                    </span>
+                    {diff !== null && (
+                      <span className="block text-xs text-muted tabular-nums">
+                        {diff > 0 ? '+' : diff < 0 ? '−' : '±'}
+                        {numero(Math.abs(diff))} {tr('dal', 'since')} {dataCorta(giornoDi(m[0].data))}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            {aperta && (
+              <div id="misura-aperta" className="scroll-mt-20">
+                <SchedaMisura key={aperta} tipo={aperta} misure={perTipo(aperta)} ruolo={ruolo} autonomo={autonomo} onCambiate={aggiorna(aperta)} />
+              </div>
+            )}
+            {!aperta && (
+              <p className="text-xs text-muted">
+                {autonomo ? tr('Tocca una misura per aggiornarla e vedere come è cambiata.', 'Tap a measurement to update it and see how it changed.') : tr('Le prende il tuo trainer. Toccane una per vedere come è cambiata.', 'Your trainer takes them. Tap one to see how it changed.')}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+      {misure && ruolo === 'TRAINER' && (
         <div className="grid gap-4 md:grid-cols-2">
           {(['PESO', 'MASSA_GRASSA'] as TipoMisura[]).map((tipo) => (
             <SchedaMisura
@@ -398,9 +464,9 @@ export default function MisureCorporee({ ruolo, clienteId, nomeCliente, autonomo
           ))}
         </div>
       )}
-      {misure && (
+      {misure && ruolo === 'TRAINER' && (
         <div className="space-y-3 pt-2">
-          <h3 className="text-lg font-black uppercase tracking-tight">{tr('Circonferenze', 'Circumferences')}</h3>
+          <h3 className="text-lg font-extrabold tracking-tight">{tr('Circonferenze', 'Circumferences')}</h3>
           <div className="grid gap-4 md:grid-cols-2">
             {CIRCONFERENZE.map((tipo) => (
               <SchedaMisura

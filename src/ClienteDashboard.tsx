@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, Suspense, useEffect, useRef, useState } from 'react';
 import {
   getSchede,
   registraAllenamento,
@@ -20,19 +20,18 @@ import {
   Esercizio,
   RegistroAllenamento,
 } from './api';
-import ProgressoChart from './ProgressoChart';
-import StoricoPesi from './StoricoPesi';
-import { AnteprimaEsercizi, Freccia, IconaVolume, RigaSettimana, SerieInRiga, serieSemplici } from './PezziCliente';
+import { AnteprimaEsercizi, Freccia, RigaSettimana, SerieInRiga, serieSemplici } from './PezziCliente';
 import { prossimaScheda, settimana } from './prossimaScheda';
 import { registraUnaVolta, SerieInSospeso } from './serieUnaVolta';
 import { recordPerGiorno, seriePerGiorno, serieRecord, ultimaVoltaMigliore, volume as volumeSerie } from './calcoloProgressi';
 import { CelleSerie, colonneSerie, ElencoSerie, IntestazioneGiorno, recuperoInGrande, TabellaSerie, TessereEsercizio } from './VisteSerie';
-import MisureCorporee from './MisureCorporee';
+import { caricaDopo, InCaricamento } from './caricaDopo';
+import { IconaVolume } from './ImpostazioneVolume';
+import type { Schermo } from './App';
 import CardioPassi from './CardioPassi';
 import DiarioAlimentare from './DiarioAlimentare';
-import EditorSchedaPersonale from './EditorSchedaPersonale';
 import ProgrammiInArrivo from './ProgrammiInArrivo';
-import { SceltaFatica } from './FeedbackCliente';
+import { SceltaFatica } from './Fatica';
 import { gruppiCollegati, prossimoPasso, sigla } from './collegamenti';
 import { DomandaNotifica } from './AvvisoRecupero';
 import { annullaAvviso, programmaAvviso } from './notifiche';
@@ -56,6 +55,13 @@ import {
 } from './suono';
 import { locale, tr } from './lingua';
 import { BarraSezioni, ICONE, ricordaSezione, useIndirizzo, VoceSezione } from './Sezioni';
+
+// Grafici e storici: si scaricano in sottofondo dopo la prima pagina, che così si apre prima.
+const ProgressoChart = caricaDopo(() => import('./ProgressoChart'));
+const StoricoPesi = caricaDopo(() => import('./StoricoPesi'));
+const MisureCorporee = caricaDopo(() => import('./MisureCorporee'));
+// Solo per chi si allena da solo
+const EditorSchedaPersonale = caricaDopo(() => import('./EditorSchedaPersonale'));
 
 // Sezioni dell'area cliente: la principale è l'allenamento.
 // "Programmi" (in arrivo) c'è solo per chi si allena da solo: i clienti di un trainer non la vedono.
@@ -360,7 +366,7 @@ function SerieRiga({ serie, etichetta, prima, record = false, onModificata, onEl
 // emom = giro in corso (da 1), giri totali e secondi per giro: a ogni scadenza parte il giro dopo da solo.
 type Timer = { nome: string; fine: number; totale: number; poi?: string; rp?: boolean; recuperoDopo?: number; cluster?: { fatte: number; totale: number; secondi: number }; emom?: { giro: number; giri: number; secondi: number }; clusterTot?: { fatte: number; totale: number } };
 
-export default function ClienteDashboard({ onAllenamento }: { onAllenamento: (attivo: boolean) => void }) {
+export default function ClienteDashboard({ onSchermo }: { onSchermo: (s: Schermo) => void }) {
   const [schede, setSchede] = useState<Scheda[]>([]);
   const [caricamento, setCaricamento] = useState(true);
   const [errore, setErrore] = useState('');
@@ -383,13 +389,6 @@ export default function ClienteDashboard({ onAllenamento }: { onAllenamento: (at
   // Navigazione: null = home con l'elenco schede; un id = allenamento in corso su quella scheda.
   // Niente router: con due sole schermate basta uno stato.
   const [schedaAperta, setSchedaAperta] = useState<number | null>(null);
-  // App nasconde l'intestazione durante l'allenamento: in alto resta solo la barra della scheda.
-  const inAllenamento = schedaAperta !== null;
-  useEffect(() => {
-    onAllenamento(inAllenamento);
-    return () => onAllenamento(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inAllenamento]);
   // Esercizi aperti: di solito solo quello da fare adesso, gli altri sono una riga (un tocco li apre).
   const [aperti, setAperti] = useState<Set<number>>(new Set());
   // Esercizio di cui si stanno correggendo le serie di oggi.
@@ -491,6 +490,19 @@ export default function ClienteDashboard({ onAllenamento }: { onAllenamento: (at
     setDiarioVisto(adesso);
   }, [sezione]);
 
+  // App mostra il saluto solo in home, e durante l'allenamento nasconde l'intestazione.
+  const schermo: Schermo = schedaAperta !== null ? 'allenamento' : sezione === 'allenamento' ? 'home' : 'sezione';
+  useEffect(() => {
+    onSchermo(schermo);
+    return () => onSchermo('home');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [schermo]);
+  // Grafici pronti prima che servano (in palestra la linea spesso manca)
+  useEffect(() => {
+    if (caricamento) return;
+    const t = setTimeout(() => [ProgressoChart, StoricoPesi, MisureCorporee].forEach((x) => x.anticipa()), 1500);
+    return () => clearTimeout(t);
+  }, [caricamento]);
   const vociSezioni: VoceSezione<SezioneCliente>[] = [
     { id: 'allenamento', nome: tr('Allenamento', 'Workout'), icona: ICONE.allenamento },
     { id: 'cardio', nome: tr('Cardio', 'Cardio'), icona: ICONE.cardio },
@@ -1136,7 +1148,7 @@ export default function ClienteDashboard({ onAllenamento }: { onAllenamento: (at
         {/* Diario alimentare: lo scrive il cliente (con il suo consenso), il trainer lo legge e commenta */}
         {sezione === 'diario' && <DiarioAlimentare ruolo="CLIENTE" autonomo={autonomo} />}
         {/* Peso corporeo (lo scrive il cliente) e massa grassa (la scrive il trainer) */}
-        {sezione === 'corpo' && <MisureCorporee ruolo="CLIENTE" autonomo={autonomo} />}
+        {sezione === 'corpo' && <Suspense fallback={<InCaricamento />}><MisureCorporee ruolo="CLIENTE" autonomo={autonomo} /></Suspense>}
         {/* Programmi Liftio in arrivo: solo da guardare, con "Avvisami" (nessun prezzo, nessun acquisto) */}
         {sezione === 'programmi' && autonomo && <ProgrammiInArrivo onAnnunciVisti={() => setAnnunciNuovi(0)} />}
       </div>
@@ -1157,12 +1169,14 @@ export default function ClienteDashboard({ onAllenamento }: { onAllenamento: (at
     return (
       <div className="pb-24 sm:pb-0">
         {barra}
+        <Suspense fallback={<InCaricamento />}>
         <EditorSchedaPersonale
           key={editor === 'nuova' ? 'nuova' : editor.id}
           scheda={editor === 'nuova' ? undefined : editor}
           onSalvata={dopoModificaSchede}
           onChiudi={() => setEditor(null)}
         />
+        </Suspense>
       </div>
     );
   }
@@ -1191,7 +1205,7 @@ export default function ClienteDashboard({ onAllenamento }: { onAllenamento: (at
             <span className="mb-4 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft text-accent-strong" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-7 w-7"><rect x="6" y="4" width="12" height="17" rx="2" /><path d="M12 9v6M9 12h6" /></svg>
             </span>
-            <h2 className="text-2xl font-black uppercase tracking-tight">{tr('Crea la tua prima scheda', 'Create your first programme')}</h2>
+            <h2 className="text-2xl font-extrabold tracking-tight">{tr('Crea la tua prima scheda', 'Create your first programme')}</h2>
             <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-muted">
               {tr(`Scegli gli esercizi, le serie e il recupero: poi ti alleni segnando i pesi, come in palestra.`, `Choose the exercises, sets and rest: then you train logging your weights, like at the gym.`)}
             </p>
@@ -1219,7 +1233,7 @@ export default function ClienteDashboard({ onAllenamento }: { onAllenamento: (at
           <span className="mb-4 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft text-accent-strong" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-7 w-7"><rect x="6" y="4" width="12" height="17" rx="2" /><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3" /></svg>
           </span>
-          <h2 className="text-2xl font-black uppercase tracking-tight">{tr('Il tuo percorso inizia qui', 'Your journey starts here')}</h2>
+          <h2 className="text-2xl font-extrabold tracking-tight">{tr('Il tuo percorso inizia qui', 'Your journey starts here')}</h2>
           <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-muted">{tr('Il tuo trainer non ti ha ancora assegnato una scheda. Quando sarà pronta, la troverai in questa pagina.', 'Your trainer hasn’t assigned you a programme yet. When it’s ready, you’ll find it on this page.')}</p>
           {personali > 0 && (
             <p className="mx-auto mt-3 max-w-sm text-xs text-muted">
@@ -1280,8 +1294,8 @@ export default function ClienteDashboard({ onAllenamento }: { onAllenamento: (at
 
         {riepilogo && (
           <div className="card border-success/40 bg-success-soft">
-            <p className="text-xs font-semibold tracking-wide text-success uppercase">{tr('Allenamento completato', 'Workout complete')}</p>
-            <p className="mt-1 text-2xl font-black uppercase tracking-tight">{riepilogo.scheda.nome}</p>
+            <p className="text-sm font-semibold text-success">{tr('Allenamento completato', 'Workout complete')}</p>
+            <p className="text-3xl leading-tight font-extrabold tracking-tight break-words">{riepilogo.scheda.nome}</p>
             <div className="mt-3 grid grid-cols-2 gap-3">
               <div className="rounded-xl bg-bg/40 px-3 py-2">
                 <p className="text-2xl font-extrabold tabular-nums">
@@ -1446,7 +1460,7 @@ export default function ClienteDashboard({ onAllenamento }: { onAllenamento: (at
             )}
           </div>
           {me?.ruolo === 'CLIENTE' && me.trainer && !me.richiestaNoteIl && chiediNote && <ChiediGuardaNote me={me} onAggiornato={setMe} />}
-          {storicoPesi && <StoricoPesi onChiudi={() => setStoricoPesi(false)} />}
+          {storicoPesi && <Suspense fallback={<InCaricamento />}><StoricoPesi onChiudi={() => setStoricoPesi(false)} /></Suspense>}
           {/* Archivio delle schede personali: si ripristinano con un tocco */}
           {autonomo && (
             <div className="space-y-2">
@@ -1914,7 +1928,7 @@ export default function ClienteDashboard({ onAllenamento }: { onAllenamento: (at
 
                   {progressiAperti === es.id && (
                     <div className="space-y-3 border-t border-line pt-4">
-                      <ProgressoChart storico={storico} />
+                      <Suspense fallback={<InCaricamento />}><ProgressoChart storico={storico} /></Suspense>
                       {/* Le serie raggruppate per giorno, dal più recente (ultimi 5 giorni): si possono correggere */}
                       {storico.length > 0 && (
                         <div className="space-y-3">

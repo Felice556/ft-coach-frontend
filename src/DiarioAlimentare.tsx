@@ -39,6 +39,37 @@ function Commento({ g }: { g: GiornoDiario }) {
   );
 }
 
+// La settimana in una riga: si tocca un giorno, il puntino verde dice se è compilato. Uguale per cliente e trainer.
+function StrisciaGiorni({ settimana, scelto, pieni, oggiStr, onScegli, onSposta }: { settimana: string[]; scelto: string; pieni: { has: (g: string) => boolean }; oggiStr: string; onScegli: (g: string) => void; onSposta: (delta: number) => void }) {
+  return (
+    <div className="flex items-center gap-2">
+      <button type="button" className="btn-secondary h-11 w-9 shrink-0 px-0" aria-label={tr('Settimana prima', 'Previous week')} disabled={settimana[0] <= aggiungiGiorni(oggiStr, -GIORNI_INDIETRO)} onClick={() => onSposta(-1)}>‹</button>
+      <div className="grid flex-1 grid-cols-7 gap-1" role="group" aria-label={tr('Giorni della settimana', 'Days of the week')}>
+        {settimana.map((x) => {
+          const attivo = x === scelto;
+          const pieno = pieni.has(x);
+          const d = new Date(`${x}T12:00:00Z`);
+          return (
+            <button
+              key={x}
+              type="button"
+              aria-pressed={attivo}
+              aria-label={`${dataEstesa(x)}${pieno ? '' : tr(' · non compilato', ' · not filled in')}`}
+              onClick={() => onScegli(x)}
+              className={`flex min-h-14 flex-col items-center justify-center rounded-xl text-xs font-bold transition ${attivo ? 'bg-accent text-accent-ink' : 'bg-surface-2 text-muted hover:text-ink'}`}
+            >
+              <span className="uppercase">{d.toLocaleDateString(locale, { weekday: 'narrow', timeZone: 'UTC' })}</span>
+              <span className={`text-sm ${attivo ? '' : 'text-ink'}`}>{d.getUTCDate()}</span>
+              <span className={`mt-0.5 h-1.5 w-1.5 rounded-full ${pieno ? 'bg-success' : 'border border-line'}`} />
+            </button>
+          );
+        })}
+      </div>
+      <button type="button" className="btn-secondary h-11 w-9 shrink-0 px-0" aria-label={tr('Settimana dopo', 'Next week')} disabled={settimana[6] >= oggiStr} onClick={() => onSposta(1)}>›</button>
+    </div>
+  );
+}
+
 // ---------- Cliente: consenso ----------
 
 function Consenso({ onDato, autonomo }: { onDato: () => void; autonomo?: boolean }) {
@@ -139,18 +170,23 @@ const stessaBozza = (a: Bozza, b: Bozza) => JSON.stringify(senzaChiavi(a)) === J
 
 function Contatore({ etichetta, valore, unita, passo, massimo, onChange }: { etichetta: string; valore: number | null; unita: string; passo: number; massimo: number; onChange: (v: number | null) => void }) {
   return (
-    <div className="rounded-xl border border-line bg-surface-2 p-3">
-      <p className="text-xs font-semibold text-muted">{etichetta}</p>
-      <div className="mt-1.5 flex items-center justify-between gap-2">
-        <button type="button" className="btn-ghost h-10 w-10 px-0 text-xl" aria-label={tr(`Meno ${etichetta.toLowerCase()}`, `Less ${etichetta.toLowerCase()}`)} onClick={() => onChange(cambiaQuantita(valore, -passo, massimo))}>−</button>
-        <p className="text-xl font-black tabular-nums" aria-live="polite">
-          {valore !== null ? numero(valore) : '0'} <span className="text-xs font-semibold text-muted">{unita}</span>
+    <div className="rounded-2xl border border-line bg-surface p-3">
+      <p className="text-center text-xs font-semibold text-muted">{etichetta}</p>
+      <div className="mt-1.5 flex items-center justify-between gap-1">
+        <button type="button" className="btn-ghost h-11 w-9 shrink-0 px-0 text-xl min-[380px]:w-11" aria-label={tr(`Meno ${etichetta.toLowerCase()}`, `Less ${etichetta.toLowerCase()}`)} onClick={() => onChange(cambiaQuantita(valore, -passo, massimo))}>−</button>
+        <p className="text-center text-xl leading-tight font-black tabular-nums" aria-live="polite">
+          {valore !== null ? numero(valore) : '0'} <span className="block text-xs font-semibold text-muted">{unita}</span>
         </p>
-        <button type="button" className="btn-ghost h-10 w-10 px-0 text-xl" aria-label={tr(`Più ${etichetta.toLowerCase()}`, `More ${etichetta.toLowerCase()}`)} onClick={() => onChange(cambiaQuantita(valore, passo, massimo))}>+</button>
+        <button type="button" className="btn-ghost h-11 w-9 shrink-0 px-0 text-xl min-[380px]:w-11" aria-label={tr(`Più ${etichetta.toLowerCase()}`, `More ${etichetta.toLowerCase()}`)} onClick={() => onChange(cambiaQuantita(valore, passo, massimo))}>+</button>
       </div>
     </div>
   );
 }
+
+// Tondo con il + a destra di una voce ancora vuota
+const Piu = () => (
+  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xl leading-none font-semibold text-accent-strong" aria-hidden="true">+</span>
+);
 
 function DiarioCliente({ dati, onCambiati, autonomo }: { dati: DatiDiario; onCambiati: (d: DatiDiario) => void; autonomo?: boolean }) {
   const id = useId();
@@ -165,9 +201,16 @@ function DiarioCliente({ dati, onCambiati, autonomo }: { dati: DatiDiario; onCam
   const [fatto, setFatto] = useState(false);
   const [ritiro, setRitiro] = useState(false);
   const modificata = !stessaBozza(bozza, bozzaDa(salvata));
-  const primo = aggiungiGiorni(oggiStr, -GIORNI_INDIETRO);
+  const [fine, setFine] = useState(oggiStr); // ultimo giorno della settimana mostrata
+  const pieni = new Set(dati.giorni.map((g) => giornoDi(g.data)));
+
+  function sposta(delta: number) {
+    const nuovaFine = aggiungiGiorni(fine, delta * 7);
+    setFine(nuovaFine > oggiStr ? oggiStr : nuovaFine);
+  }
 
   function vaiA(nuovo: string) {
+    if (nuovo === giorno) return;
     if (modificata && !window.confirm(tr('Hai modifiche non salvate in questa giornata. Vuoi lasciarle?', 'You have unsaved changes on this day. Discard them?'))) return;
     setGiorno(nuovo);
     setBozza(bozzaDa(dati.giorni.find((g) => giornoDi(g.data) === nuovo)));
@@ -230,18 +273,12 @@ function DiarioCliente({ dati, onCambiati, autonomo }: { dati: DatiDiario; onCam
     setBozza((b) => ({ ...b, pasti: { ...b.pasti, [t]: { ...b.pasti[t], [campo]: valore } } }));
 
   return (
-    <div className="card space-y-4">
-      {/* Giorno: frecce per gli altri giorni (non nel futuro) */}
-      <div className="flex items-center justify-between gap-2">
-        <button type="button" className="btn-secondary h-11 w-11 shrink-0 px-0" aria-label={tr('Giorno prima', 'Previous day')} disabled={giorno <= primo} onClick={() => vaiA(aggiungiGiorni(giorno, -1))}>‹</button>
-        <p className="text-center font-bold first-letter:uppercase">
-          {giorno === oggiStr ? `${tr('Oggi', 'Today')} · ` : ''}
-          {dataEstesa(giorno)}
-        </p>
-        <button type="button" className="btn-secondary h-11 w-11 shrink-0 px-0" aria-label={tr('Giorno dopo', 'Next day')} disabled={giorno >= oggiStr} onClick={() => vaiA(aggiungiGiorni(giorno, 1))}>›</button>
-      </div>
+    <div className="space-y-4">
+      <StrisciaGiorni settimana={settimanaFinoA(fine)} scelto={giorno} pieni={pieni} oggiStr={oggiStr} onScegli={vaiA} onSposta={sposta} />
+      <h3 className="text-lg font-extrabold tracking-tight first-letter:uppercase">{giorno === oggiStr ? tr('Oggi', 'Today') : dataEstesa(giorno)}</h3>
+      {salvata && <Commento g={salvata} />}
 
-      <ul className="divide-y divide-line rounded-xl border border-line bg-surface-2">
+      <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
         {TIPI_PASTO.map((t) => {
           const p = pasto(t);
           const inModifica = aperto === t;
@@ -265,16 +302,15 @@ function DiarioCliente({ dati, onCambiati, autonomo }: { dati: DatiDiario; onCam
                   <button type="button" className="btn-secondary min-h-10 w-full text-sm" onClick={() => setAperto(null)}>{tr('Fatto', 'Done')}</button>
                 </div>
               ) : (
-                <button type="button" className="block w-full text-left" onClick={() => setAperto(t)} aria-label={tr(`Scrivi ${nomePasto(t)}`, `Write ${nomePasto(t)}`)}>
-                  <span className="flex items-baseline justify-between gap-3">
-                    <span className="font-bold">{nomePasto(t)}</span>
-                    {p.ora && <span className="text-sm text-muted tabular-nums">{p.ora}</span>}
+                <button type="button" className="flex min-h-11 w-full items-center gap-3 text-left" onClick={() => setAperto(t)} aria-label={tr(`Scrivi ${nomePasto(t)}`, `Write ${nomePasto(t)}`)}>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-baseline justify-between gap-3">
+                      <span className="font-bold">{nomePasto(t)}</span>
+                      {p.ora && <span className="text-sm text-muted tabular-nums">{p.ora}</span>}
+                    </span>
+                    {p.testo.trim() && <span className="mt-0.5 block text-sm leading-relaxed text-soft break-words whitespace-pre-line">{p.testo}</span>}
                   </span>
-                  {p.testo.trim() ? (
-                    <span className="mt-0.5 block text-sm leading-relaxed text-soft break-words whitespace-pre-line">{p.testo}</span>
-                  ) : (
-                    <span className="mt-0.5 block text-sm font-semibold text-accent-strong">{tr('+ Aggiungi', '+ Add')}</span>
-                  )}
+                  {!p.testo.trim() && <Piu />}
                 </button>
               )}
             </li>
@@ -313,16 +349,15 @@ function DiarioCliente({ dati, onCambiati, autonomo }: { dati: DatiDiario; onCam
                   </div>
                 </div>
               ) : (
-                <button type="button" className="block w-full text-left" onClick={() => setAperto(`extra-${x.chiave}`)} aria-label={tr(`Scrivi ${x.nome || 'voce in più'}`, `Write ${x.nome || 'extra entry'}`)}>
-                  <span className="flex items-baseline justify-between gap-3">
-                    <span className="font-bold">{x.nome || tr('Voce senza nome', 'Unnamed entry')}</span>
-                    {x.ora && <span className="text-sm text-muted tabular-nums">{x.ora}</span>}
+                <button type="button" className="flex min-h-11 w-full items-center gap-3 text-left" onClick={() => setAperto(`extra-${x.chiave}`)} aria-label={tr(`Scrivi ${x.nome || 'voce in più'}`, `Write ${x.nome || 'extra entry'}`)}>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-baseline justify-between gap-3">
+                      <span className="font-bold">{x.nome || tr('Voce senza nome', 'Unnamed entry')}</span>
+                      {x.ora && <span className="text-sm text-muted tabular-nums">{x.ora}</span>}
+                    </span>
+                    {x.testo.trim() && <span className="mt-0.5 block text-sm leading-relaxed text-soft break-words whitespace-pre-line">{x.testo}</span>}
                   </span>
-                  {x.testo.trim() ? (
-                    <span className="mt-0.5 block text-sm leading-relaxed text-soft break-words whitespace-pre-line">{x.testo}</span>
-                  ) : (
-                    <span className="mt-0.5 block text-sm font-semibold text-accent-strong">{tr('+ Aggiungi', '+ Add')}</span>
-                  )}
+                  {!x.testo.trim() && <Piu />}
                 </button>
               )}
             </li>
@@ -351,11 +386,14 @@ function DiarioCliente({ dati, onCambiati, autonomo }: { dati: DatiDiario; onCam
       </div>
 
       {errore && <p className="alert-error">{errore}</p>}
-      <button type="button" className="btn-primary min-h-12 w-full" disabled={inInvio || (!modificata && !fatto)} onClick={salva}>
-        {inInvio ? tr('Salvo…', 'Saving…') : fatto && !modificata ? tr('Salvato ✓', 'Saved ✓') : tr('Salva la giornata', 'Save the day')}
-      </button>
-
-      {salvata && <Commento g={salvata} />}
+      {/* Con modifiche da salvare il tasto resta in vista, sopra la barra in basso: così nessuno se ne dimentica */}
+      {(modificata || fatto || inInvio) && (
+        <div className="sticky bottom-20 z-10 sm:bottom-4">
+          <button type="button" className="btn-primary min-h-14 w-full text-base disabled:opacity-100 shadow-[0_4px_20px_rgba(0,0,0,0.3)]" disabled={inInvio || !modificata} onClick={salva}>
+            {inInvio ? tr('Salvo…', 'Saving…') : fatto && !modificata ? tr('Salvato ✓', 'Saved ✓') : tr('Salva la giornata', 'Save the day')}
+          </button>
+        </div>
+      )}
 
       <p className="text-xs leading-relaxed text-muted">{AVVISO_CLIENTE(autonomo)}</p>
       <div className="border-t border-line pt-3">
@@ -417,31 +455,7 @@ function DiarioTrainer({ clienteId, nomeCliente, dati, onCambiati }: { clienteId
 
   return (
     <div className="card space-y-4">
-      <div className="flex items-center gap-2">
-        <button type="button" className="btn-secondary h-11 w-9 shrink-0 px-0" aria-label={tr('Settimana prima', 'Previous week')} disabled={settimana[0] <= aggiungiGiorni(oggiStr, -GIORNI_INDIETRO)} onClick={() => spostaSettimana(-1)}>‹</button>
-        <div className="grid flex-1 grid-cols-7 gap-1" role="group" aria-label={tr('Giorni della settimana', 'Days of the week')}>
-          {settimana.map((x) => {
-            const attivo = x === scelto;
-            const pieno = perGiorno.has(x);
-            const d = new Date(`${x}T12:00:00Z`);
-            return (
-              <button
-                key={x}
-                type="button"
-                aria-pressed={attivo}
-                aria-label={`${dataEstesa(x)}${pieno ? '' : tr(' · non compilato', ' · not filled in')}`}
-                onClick={() => scegli(x)}
-                className={`flex min-h-14 flex-col items-center justify-center rounded-xl text-xs font-bold transition ${attivo ? 'bg-accent text-accent-ink' : 'bg-surface-2 text-muted hover:text-ink'}`}
-              >
-                <span className="uppercase">{d.toLocaleDateString(locale, { weekday: 'narrow', timeZone: 'UTC' })}</span>
-                <span className={`text-sm ${attivo ? '' : 'text-ink'}`}>{d.getUTCDate()}</span>
-                <span className={`mt-0.5 h-1.5 w-1.5 rounded-full ${pieno ? 'bg-success' : 'border border-line'}`} />
-              </button>
-            );
-          })}
-        </div>
-        <button type="button" className="btn-secondary h-11 w-9 shrink-0 px-0" aria-label={tr('Settimana dopo', 'Next week')} disabled={fine >= oggiStr} onClick={() => spostaSettimana(1)}>›</button>
-      </div>
+      <StrisciaGiorni settimana={settimana} scelto={scelto} pieni={perGiorno} oggiStr={oggiStr} onScegli={scegli} onSposta={spostaSettimana} />
       <p className="text-xs text-muted">{tr(`Puntino verde = giorno compilato · ${compilati} giorni su 7`, `Green dot = day filled in · ${compilati} of 7 days`)}</p>
 
       <p className="font-bold first-letter:uppercase">{dataEstesa(scelto)}</p>
@@ -521,8 +535,8 @@ export default function DiarioAlimentare({ ruolo, clienteId, nomeCliente, autono
   return (
     <section id="diario" className="scroll-mt-24 space-y-4" aria-labelledby="diario-titolo">
       <div>
-        <p className="eyebrow mb-1">{ruolo === 'TRAINER' ? `${tr('Diario', 'Diary')} · ${nomeCliente ?? ''}` : tr('Diario', 'Diary')}</p>
-        <h2 id="diario-titolo" className={ruolo === 'TRAINER' ? 'section-title' : 'text-2xl font-black uppercase tracking-tight sm:text-3xl'}>
+        {ruolo === 'TRAINER' && <p className="eyebrow mb-1">{tr('Diario', 'Diary')} · {nomeCliente ?? ''}</p>}
+        <h2 id="diario-titolo" className={ruolo === 'TRAINER' ? 'section-title' : 'text-3xl leading-tight font-extrabold sm:text-4xl'}>
           {ruolo === 'TRAINER' ? tr('Diario alimentare', 'Food diary') : tr('Cosa hai mangiato', 'What you ate')}
         </h2>
       </div>

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Area, ComposedChart, LabelList, Line, ResponsiveContainer, Tooltip, XAxis, YAxis, CartesianGrid } from 'recharts';
 import { RegistroAllenamento } from './api';
-import { migliorePerGiorno, record, testoSerie, testoVariazione, variazione, Variazione } from './calcoloProgressi';
+import { migliorePerGiorno, record, variazione } from './calcoloProgressi';
 
 // I colori del grafico mantengono il contrasto sulle superfici scure dell'interfaccia.
 import { useColoriTema } from './tema';
@@ -10,67 +10,6 @@ import { locale, tr } from './lingua';
 interface Props {
   storico: RegistroAllenamento[];
   titolo?: string; // es. "Progressi di Marco" nella vista del trainer
-}
-
-// Freccia della tendenza: su, giù, o stabile.
-function Freccia({ tendenza }: { tendenza: Variazione['tendenza'] }) {
-  const d = tendenza === 'su' ? 'M12 19V5m-6 6 6-6 6 6' : tendenza === 'giu' ? 'M12 5v14m6-6-6 6-6-6' : 'M5 12h14m-6-6 6 6-6 6';
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={d} />
-    </svg>
-  );
-}
-
-const coloreTendenza = (t: Variazione['tendenza']) =>
-  t === 'su' ? 'bg-success-soft text-success' : t === 'giu' ? 'bg-warning-soft text-warning' : 'bg-surface text-soft';
-
-// Mini grafico (solo la linea) per la striscia riassuntiva: niente assi né numeri.
-function Sparkline({ valori, colore }: { valori: number[]; colore: string }) {
-  const L = 84, A = 30, m = 4;
-  const min = Math.min(...valori), max = Math.max(...valori);
-  const y = (v: number) => (max === min ? A / 2 : A - m - ((v - min) / (max - min)) * (A - 2 * m));
-  const x = (i: number) => m + (i / (valori.length - 1)) * (L - 2 * m);
-  const punti = valori.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
-  return (
-    <svg width={L} height={A} viewBox={`0 0 ${L} ${A}`} aria-hidden="true" className="shrink-0">
-      <polyline points={punti} fill="none" stroke={colore} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx={x(valori.length - 1)} cy={y(valori[valori.length - 1])} r="3.5" fill={colore} />
-    </svg>
-  );
-}
-
-// Striscia sempre visibile nella card dell'esercizio: andamento, record e mini grafico.
-// Toccandola si apre lo storico carichi completo. Compare solo con almeno 2 giorni di allenamento.
-export function StrisciaProgressi({ storico, aperta, onApri, aTempo = false }: { storico: RegistroAllenamento[]; aperta: boolean; onApri: () => void; aTempo?: boolean }) {
-  const COLORI = useColoriTema();
-  const giorni = migliorePerGiorno(storico);
-  const v = variazione(giorni);
-  const rec = record(giorni);
-  if (!v || !rec) return null;
-  return (
-    <button
-      type="button"
-      onClick={onApri}
-      aria-expanded={aperta}
-      className="flex w-full items-center gap-3 rounded-xl border border-line bg-surface-2 px-4 py-3 text-left transition-colors hover:border-accent"
-    >
-      <div className="min-w-0 flex-1">
-        <p className="text-xs font-extrabold uppercase tracking-wide text-ink">{aTempo ? tr('Storico tempi', 'Time history') : tr('Storico carichi', 'Load history')}</p>
-        <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-          <span className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-bold ${coloreTendenza(v.tendenza)}`}>
-            <Freccia tendenza={v.tendenza} />
-            {testoVariazione(v, aTempo)}
-          </span>
-          <span className="text-muted">
-            {tr('Record', 'Best')} <span className="font-semibold text-soft">{testoSerie(rec, aTempo)}</span>
-          </span>
-        </p>
-      </div>
-      <Sparkline valori={giorni.map((g) => (aTempo && giorni.every((x) => x.peso === giorni[0].peso) ? g.reps : g.peso))} colore={COLORI.principale} />
-      <span className="text-xs text-muted" aria-hidden="true">{aperta ? '▲' : '▼'}</span>
-    </button>
-  );
 }
 
 function Dato({ etichetta, valore, sotto }: { etichetta: string; valore: ReactNode; sotto?: string }) {

@@ -1,13 +1,11 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, Suspense, useEffect, useRef, useState } from 'react';
 import SezioneInviti from './Inviti';
 import PanoramicaTrainer from './PanoramicaTrainer';
 import TrainerInAttesa from './TrainerInAttesa';
-import StoricoCliente from './StoricoCliente';
-import StoricoPesi from './StoricoPesi';
-import MisureCorporee from './MisureCorporee';
 import CardioPassi from './CardioPassi';
 import DiarioAlimentare from './DiarioAlimentare';
-import FeedbackCliente, { ChipFatica } from './FeedbackCliente';
+import { ChipFatica } from './Fatica';
+import { caricaDopo, InCaricamento } from './caricaDopo';
 import { gruppiCollegati, sigla, InfoGruppo } from './collegamenti';
 import { CampoNomeEsercizio, PannelloLibreria, SceltaGruppo } from './LibreriaEsercizi';
 import { LIBRERIA_GENERALE } from './libreria';
@@ -55,6 +53,8 @@ import { createPortal } from 'react-dom';
 import { AvvisiNote, quandoBreve } from './RichiestaNote';
 import { PannelloSchedaPrecedente, RigaPrecedente, useSchedePrecedenti } from './SchedaPrecedente';
 import { durataEmom, riassuntoSerie, testoReps, testoRecupero, leggiReps } from './serie';
+import type { Schermo } from './App';
+import { allenatiQuestaSettimana, clientiFermi, giorniPassati } from './attivitaTrainer';
 import { locale, tr } from './lingua';
 import { BarraSezioni, ICONE, ricordaSezione, useIndirizzo } from './Sezioni';
 import CampoReps from './CampoReps';
@@ -62,6 +62,12 @@ import RiordinoEsercizi from './RiordinoEsercizi';
 import { NotaSchedeTrainer } from './NotaSchede';
 import ImportaSchede from './ImportaSchede';
 import { ChipGruppo, Collegamento, RecuperoAssente, spiegaRecupero } from './EditorCollegamenti';
+
+// Grafici e storici: si scaricano in sottofondo dopo la prima pagina, che così si apre prima.
+const FeedbackCliente = caricaDopo(() => import('./FeedbackCliente'));
+const StoricoCliente = caricaDopo(() => import('./StoricoCliente'));
+const StoricoPesi = caricaDopo(() => import('./StoricoPesi'));
+const MisureCorporee = caricaDopo(() => import('./MisureCorporee'));
 
 // Da quanto tempo esiste una scheda, in parole: "oggi", "3 giorni fa", "2 mesi fa".
 function etaScheda(iso: string): string {
@@ -443,7 +449,7 @@ type SezioneTrainer = (typeof SEZIONI_TRAINER)[number];
 const PAGINE_CLIENTE = ['schede', 'cardio', 'diario', 'corpo', 'accesso'] as const;
 type PaginaCliente = (typeof PAGINE_CLIENTE)[number];
 
-export default function TrainerDashboard() {
+export default function TrainerDashboard({ onSchermo }: { onSchermo: (s: Schermo) => void }) {
   const [schede, setSchede] = useState<Scheda[]>([]);
   const [errore, setErrore] = useState('');
   // true solo per l'amministratore (lo dice il server): vede anche "Inviti trainer".
@@ -490,6 +496,16 @@ export default function TrainerDashboard() {
   const [pezzo0, pezzo1, pezzo2] = indirizzo.split('/');
   const sezioneDaIndirizzo = SEZIONI_TRAINER.find((x) => x === pezzo0);
   const sezione: SezioneTrainer = sezioneDaIndirizzo ?? SEZIONI_TRAINER.find((x) => x === ricordaSezione('sezioneTrainer')) ?? 'attivita';
+  useEffect(() => {
+    const t = setTimeout(() => [FeedbackCliente, StoricoCliente, StoricoPesi, MisureCorporee].forEach((x) => x.anticipa()), 2500);
+    return () => clearTimeout(t);
+  }, []);
+  // Il saluto in cima (in App) si vede solo in "Attività", la prima pagina.
+  useEffect(() => {
+    onSchermo(sezione === 'attivita' ? 'home' : 'sezione');
+    return () => onSchermo('home');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sezione]);
   // Cliente di cui è aperta la pagina (null = elenco dei clienti).
   const clienteVisto = sezione === 'clienti' && /^\d{1,9}$/.test(pezzo1 ?? '') ? Number(pezzo1) : null;
   const paginaCliente: PaginaCliente = PAGINE_CLIENTE.find((x) => x === pezzo2) ?? 'schede';
@@ -723,7 +739,7 @@ export default function TrainerDashboard() {
   // Allenamenti conclusi dai clienti (il più recente in cima).
   const [sessioni, setSessioni] = useState<SessioneAllenamento[]>([]);
   const [mostraTutte, setMostraTutte] = useState(false);
-  // Allenamenti completati: si guardano un cliente alla volta (null = il cliente che si è allenato per ultimo).
+  // Allenamenti completati: tutti insieme o un cliente alla volta (null = tutti).
   const [clienteSessioni, setClienteSessioni] = useState<number | null>(null);
 
   async function caricaSessioni() {
@@ -1203,9 +1219,17 @@ export default function TrainerDashboard() {
     m.set(s.clienteId, { id: s.clienteId, nome: s.cliente.nome, quanti: (c?.quanti ?? 0) + 1 });
     return m;
   }, new Map<number, { id: number; nome: string; quanti: number }>()).values()].sort((a, b) => a.nome.localeCompare(b.nome, locale));
-  // Le sessioni arrivano dalla più recente: di base si apre il cliente che si è allenato per ultimo.
-  const clienteScelto = clientiConSessioni.some((c) => c.id === clienteSessioni) ? clienteSessioni : (sessioni[0]?.clienteId ?? null);
-  const sessioniCliente = sessioni.filter((s) => s.clienteId === clienteScelto);
+  // Le sessioni arrivano dalla più recente: di base si vedono quelle di tutti, oppure di un cliente solo.
+  const clienteScelto = clientiConSessioni.some((c) => c.id === clienteSessioni) ? clienteSessioni : null;
+  const sessioniCliente = clienteScelto === null ? sessioni : sessioni.filter((s) => s.clienteId === clienteScelto);
+  // Clienti da sentire: fermi da almeno 7 giorni.
+  const fermi = clientiFermi(clienti);
+  const [mostraFermi, setMostraFermi] = useState(false);
+  const fermiVisibili = mostraFermi ? fermi : fermi.slice(0, 3);
+  const quantoFa = (iso: string) => {
+    const g = giorniPassati(iso);
+    return g <= 0 ? tr('oggi', 'today') : g === 1 ? tr('ieri', 'yesterday') : tr(`${g} giorni fa`, `${g} days ago`);
+  };
   const sessioniVisibili = mostraTutte ? sessioniCliente : sessioniCliente.slice(0, 5);
   const gruppiBozza = gruppiCollegati(esercizi);
 
@@ -1237,7 +1261,7 @@ export default function TrainerDashboard() {
   );
 
   return (
-    <div className="space-y-8 pb-24 sm:pb-0">
+    <div className="space-y-6 pb-24 sm:pb-0">
       <BarraSezioni<SezioneTrainer>
         etichetta={tr('Sezioni trainer', 'Trainer sections')}
         attiva={sezione}
@@ -1275,34 +1299,57 @@ export default function TrainerDashboard() {
               <span className="shrink-0 text-accent-strong">{tr('Vedi →', 'See →')}</span>
             </button>
           )}
-          <div className="grid gap-3 sm:grid-cols-3 sm:gap-4" aria-label={tr('Riepilogo attività', 'Activity summary')}>
-            <div className="metric-card">
-              <span className="metric-icon bg-surface-2 text-accent-strong" aria-hidden="true">
-                <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 5"/></svg>
-              </span>
-              <div><p className="text-3xl font-bold tabular-nums tracking-tight">{clienti.length}</p><p className="text-sm text-muted">{tr('Clienti registrati', 'Registered clients')}</p></div>
-            </div>
-            <div className="metric-card">
-              <span className="metric-icon bg-surface-2 text-accent-strong" aria-hidden="true">
-                <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><rect x="5" y="4" width="14" height="17" rx="3"/><rect x="9" y="2" width="6" height="4" rx="1.5" fill="currentColor" stroke="none"/><path d="M9 11h6m-6 5h6"/></svg>
-              </span>
-              <div><p className="text-3xl font-bold tabular-nums tracking-tight">{schede.length}</p><p className="text-sm text-muted">{tr('Schede attive', 'Active programmes')}</p></div>
-            </div>
-            <div className="metric-card">
-              <span className="metric-icon bg-surface-2 text-accent-strong" aria-hidden="true">
-                <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m4 14 5-5 4 4 7-9m-5 0h5v5M4 4v16h16"/></svg>
-              </span>
-              <div><p className="text-3xl font-bold tabular-nums tracking-tight">{sessioni.length}</p><p className="text-sm text-muted">{tr('Allenamenti conclusi', 'Workouts completed')}</p></div>
-            </div>
-          </div>
+          {/* La settimana in una riga (se il server manda la data dell'ultimo allenamento) */}
+          {clienti.some((c) => c.ultimoAllenamento !== undefined) && (
+            <section className="card flex items-center gap-4" aria-label={tr('Riepilogo attività', 'Activity summary')}>
+              <p className="shrink-0 text-4xl font-black tabular-nums">
+                {allenatiQuestaSettimana(clienti)}
+                <span className="text-lg font-semibold text-muted"> / {clienti.length}</span>
+              </p>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold">{tr('clienti allenati questa settimana', 'clients trained this week')}</p>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line" aria-hidden="true">
+                  <div className="h-full rounded-full bg-accent" style={{ width: `${clienti.length ? (allenatiQuestaSettimana(clienti) / clienti.length) * 100 : 0}%` }} />
+                </div>
+              </div>
+            </section>
+          )}
 
-          {/* Prima cosa che vede il trainer: chi si è allenato e come è andata */}
-          <section id="attivita" className="card scroll-mt-24">
-            <div className="mb-5 flex items-start justify-between gap-3">
+          {/* Clienti da sentire: un tocco apre la loro pagina */}
+          {fermi.length > 0 && (
+            <section className="space-y-3" data-fermi>
               <div>
-                <p className="eyebrow mb-1">{tr('Attività recente', 'Recent activity')}</p>
-                <h2 className="section-title">{tr('Allenamenti completati', 'Completed workouts')}</h2>
-                <p className="mt-1 text-sm text-muted">{tr('Scegli un cliente e guarda come sono andati i suoi allenamenti.', 'Choose a client and see how their workouts went.')}</p>
+                <h2 className="text-xl font-extrabold tracking-tight">{tr('Da sentire', 'Worth a message')}</h2>
+                <p className="text-sm text-muted">{tr('Non segnano un allenamento da almeno una settimana.', 'They haven’t logged a workout for at least a week.')}</p>
+              </div>
+              <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+                {fermiVisibili.map(({ cliente: c, giorni }) => (
+                  <li key={c.id}>
+                    <button type="button" className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left transition-colors hover:bg-surface-2" onClick={() => apriCliente(c.id)}>
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-2 text-sm font-bold text-accent-strong" aria-hidden="true">{c.nome.trim().charAt(0).toUpperCase()}</span>
+                      <span className="min-w-0 flex-1 truncate font-semibold">{c.nome}</span>
+                      <span className={`shrink-0 text-sm tabular-nums ${giorni === null ? 'text-muted' : 'font-semibold text-warning'}`}>
+                        {giorni === null ? tr('mai allenato', 'never trained') : tr(`${giorni} giorni`, `${giorni} days`)}
+                      </span>
+                      <span aria-hidden className="shrink-0 text-lg text-muted">›</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {fermi.length > 3 && (
+                <button type="button" className="btn-link min-h-11 text-sm" onClick={() => setMostraFermi(!mostraFermi)}>
+                  {mostraFermi ? tr('Mostra meno', 'Show less') : tr(`Mostra tutti (${fermi.length})`, `Show all (${fermi.length})`)}
+                </button>
+              )}
+            </section>
+          )}
+
+          {/* Chi si è allenato e come è andata */}
+          <section id="attivita" className="card scroll-mt-24">
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-extrabold tracking-tight">{tr('Ultimi allenamenti', 'Latest workouts')}</h2>
+                <p className="mt-1 text-sm text-muted">{tr('Toccane uno per vederlo serie per serie.', 'Tap one to see it set by set.')}</p>
               </div>
               <button
                 aria-label={tr('Aggiorna allenamenti completati', 'Refresh completed workouts')}
@@ -1324,8 +1371,9 @@ export default function TrainerDashboard() {
                   id="cliente-sessioni"
                   className="input"
                   value={clienteScelto ?? ''}
-                  onChange={(e) => { setClienteSessioni(Number(e.target.value)); setMostraTutte(false); }}
+                  onChange={(e) => { setClienteSessioni(e.target.value ? Number(e.target.value) : null); setMostraTutte(false); }}
                 >
+                  <option value="">{tr('Tutti i clienti', 'All clients')}</option>
                   {clientiConSessioni.map((c) => (
                     <option key={c.id} value={c.id}>
                       {/* Due clienti con lo stesso nome: si distinguono dall'email */}
@@ -1346,7 +1394,7 @@ export default function TrainerDashboard() {
                         onClick={() => setProgressiScheda({ schedaId: s.schedaId, giorno: s.completataIl })}
                         aria-label={tr(`Dettaglio allenamento di ${s.cliente.nome}, ${s.scheda.nome}`, `Workout details for ${s.cliente.nome}, ${s.scheda.nome}`)}
                       >
-                      {/* Il cliente è già scelto sopra: nel quadratino c'è il giorno dell'allenamento */}
+                      {/* Nel quadratino c'è il giorno dell'allenamento */}
                       <span
                         className={`flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-xl leading-none ${
                           completa ? 'bg-success-soft text-success' : 'bg-warning-soft text-warning'
@@ -1359,13 +1407,13 @@ export default function TrainerDashboard() {
                         </span>
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="font-semibold leading-snug break-words">{s.scheda.nome}</p>
-                        <p className="mt-0.5 text-xs text-muted">{quando(s.completataIl)}</p>
+                        <p className="font-semibold leading-snug break-words">{clienteScelto === null ? s.cliente.nome : s.scheda.nome}</p>
+                        <p className="mt-0.5 text-xs text-muted">{clienteScelto === null && <>{s.scheda.nome} · </>}{quando(s.completataIl)}</p>
                         {/* Feedback del cliente a fine allenamento */}
                         {(s.fatica != null || s.nota) && (
                           <div className="mt-2 flex flex-wrap items-start gap-2">
                             {s.fatica != null && <ChipFatica fatica={s.fatica} />}
-                            {s.nota && <p className="min-w-0 flex-1 text-sm italic leading-snug text-soft break-words">“{s.nota}”</p>}
+                            {s.nota && <p className="w-full text-sm italic leading-snug text-soft break-words">“{s.nota}”</p>}
                           </div>
                         )}
                       </div>
@@ -1400,7 +1448,6 @@ export default function TrainerDashboard() {
           {clienteVisto === null ? (
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div className="min-w-0">
-                <p className="eyebrow mb-1">{tr('Clienti', 'Clients')}</p>
                 <h2 className="section-title">{tr('I tuoi clienti', 'Your clients')}</h2>
                 <p className="mt-1 text-sm text-muted">{tr('Tocca un cliente per aprire la sua pagina: schede, cardio, diario, misure e accesso.', 'Tap a client to open their page: programmes, cardio, diary, measurements and sign-in.')}</p>
               </div>
@@ -2088,9 +2135,9 @@ export default function TrainerDashboard() {
                         <button
                           type="button"
                           onClick={() => apriCliente(c.id)}
-                          className="card flex w-full items-center gap-3 py-4 text-left transition hover:border-accent-strong hover:shadow-md"
+                          className="card flex w-full items-center gap-3 !py-3 text-left transition hover:border-accent-strong hover:shadow-md"
                         >
-                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-base font-bold text-accent-strong" aria-hidden="true">
+                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface-2 text-base font-bold text-accent-strong" aria-hidden="true">
                             {c.nome.trim().charAt(0).toUpperCase()}
                           </span>
                           <span className="min-w-0 flex-1">
@@ -2106,6 +2153,7 @@ export default function TrainerDashboard() {
                             </span>
                             <span className="block text-xs text-muted">
                               {numero === 1 ? tr('1 scheda', '1 programme') : tr(`${numero} schede`, `${numero} programmes`)}
+                              {c.ultimoAllenamento !== undefined && <> · {c.ultimoAllenamento ? tr(`allenato ${quantoFa(c.ultimoAllenamento)}`, `trained ${quantoFa(c.ultimoAllenamento)}`) : tr('mai allenato', 'never trained')}</>}
                             </span>
                           </span>
                           <span aria-hidden="true" className="shrink-0 text-lg text-muted">›</span>
@@ -2198,7 +2246,7 @@ export default function TrainerDashboard() {
                       setClienti((prima) => prima.map((c) => (c.id === clienteVisto ? { ...c, notaSchede, notaSchedeIl } : c)))
                     }
                   />
-                  <FeedbackCliente clienteId={clienteVisto} nomeCliente={nomeCliente(clienteVisto)} />
+                  <Suspense fallback={<InCaricamento />}><FeedbackCliente clienteId={clienteVisto} nomeCliente={nomeCliente(clienteVisto)} /></Suspense>
                   <button type="button" className="btn-secondary w-full sm:w-auto" onClick={() => setStoricoPesiDi(clienteVisto)}>
                     {tr('📈 Storico pesi (tutte le schede)', '📈 Weight history (all programmes)')}
                   </button>
@@ -2333,7 +2381,7 @@ export default function TrainerDashboard() {
               )}
               {paginaCliente === 'cardio' && <CardioPassi ruolo="TRAINER" clienteId={clienteVisto} nomeCliente={nomeCliente(clienteVisto)} />}
               {paginaCliente === 'diario' && <DiarioAlimentare ruolo="TRAINER" clienteId={clienteVisto} nomeCliente={nomeCliente(clienteVisto)} />}
-              {paginaCliente === 'corpo' && <MisureCorporee ruolo="TRAINER" clienteId={clienteVisto} nomeCliente={nomeCliente(clienteVisto)} />}
+              {paginaCliente === 'corpo' && <Suspense fallback={<InCaricamento />}><MisureCorporee ruolo="TRAINER" clienteId={clienteVisto} nomeCliente={nomeCliente(clienteVisto)} /></Suspense>}
               {paginaCliente === 'accesso' && clienteAperto && (
                 <section className="card space-y-3">
                   <div>
@@ -2368,6 +2416,7 @@ export default function TrainerDashboard() {
       )}
 
       {progressiScheda && (
+        <Suspense fallback={<InCaricamento />}>
         <StoricoCliente
           key={`${progressiScheda.schedaId}-${progressiScheda.giorno ?? ''}`}
           schedaId={progressiScheda.schedaId}
@@ -2375,9 +2424,10 @@ export default function TrainerDashboard() {
           giornoIniziale={progressiScheda.giorno}
           onChiudi={() => setProgressiScheda(null)}
         />
+        </Suspense>
       )}
       {storicoPesiDi !== null && (
-        <StoricoPesi clienteId={storicoPesiDi} nomeCliente={nomeCliente(storicoPesiDi)} onChiudi={() => setStoricoPesiDi(null)} />
+        <Suspense fallback={<InCaricamento />}><StoricoPesi clienteId={storicoPesiDi} nomeCliente={nomeCliente(storicoPesiDi)} onChiudi={() => setStoricoPesiDi(null)} /></Suspense>
       )}
     </div>
   );

@@ -419,6 +419,7 @@ export interface Cliente {
   richiestaNoteTesto?: string | null;
   notaSchede?: string | null; // nota del trainer in cima alle schede, la vede anche il cliente
   notaSchedeIl?: string | null;
+  ultimoAllenamento?: string | null; // ultima serie segnata (null = mai); assente se il server non lo manda ancora
 }
 
 // Nota in cima alla sezione Schede di un cliente: testo vuoto la toglie.

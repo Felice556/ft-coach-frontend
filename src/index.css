@@ -180,7 +180,7 @@
     @apply text-xs font-bold uppercase tracking-[0.15em] text-accent-strong;
   }
   .section-title {
-    @apply text-xl font-extrabold uppercase leading-snug sm:text-2xl;
+    @apply text-2xl font-extrabold leading-snug sm:text-3xl;
   }
   .metric-card {
     @apply flex min-w-0 items-center gap-4 rounded-2xl border border-line/50 bg-surface p-4 sm:p-5;

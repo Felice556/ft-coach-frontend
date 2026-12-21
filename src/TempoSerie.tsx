@@ -10,14 +10,14 @@ const CONTO_ALLA_ROVESCIA = 3; // secondi per mettersi in posizione
 function Campo({ etichetta, valore, massimo, onChange }: { etichetta: string; valore: number; massimo: number; onChange: (n: number) => void }) {
   const limita = (n: number) => Math.max(0, Math.min(massimo, Math.round(n) || 0));
   return (
-    <div>
-      <span className="label text-center">{etichetta}</span>
-      <div className="flex items-stretch overflow-hidden rounded-xl border border-line bg-field transition focus-within:border-accent-strong focus-within:ring-2 focus-within:ring-accent-strong/15">
+    <div className="overflow-hidden rounded-xl border border-line bg-field transition focus-within:border-accent-strong focus-within:ring-2 focus-within:ring-accent-strong/15">
+      <span className="block pt-2 text-center text-xs font-medium text-muted">{etichetta}</span>
+      <div className="flex items-stretch">
         <button type="button" aria-label={tr(`Diminuisci ${etichetta}`, `Decrease ${etichetta}`)} className="w-9 shrink-0 text-2xl font-medium text-soft transition hover:bg-surface-2 active:bg-accent-soft min-[380px]:w-10" onClick={() => onChange(limita(valore - (massimo === 59 ? 5 : 1)))}>
           −
         </button>
         <input
-          className="min-h-12 w-full min-w-0 bg-transparent text-center text-xl font-extrabold tabular-nums outline-none"
+          className="min-h-13 w-full min-w-0 bg-transparent text-center text-[clamp(1.25rem,7vw,1.75rem)] font-bold tracking-tight tabular-nums outline-none"
           inputMode="numeric"
           aria-label={etichetta}
           value={String(valore)}

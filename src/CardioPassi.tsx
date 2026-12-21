@@ -71,6 +71,8 @@ function SchedaPassi({ ruolo, clienteId, autonomo, dati, onCambiati }: { ruolo: 
   const [inInvio, setInInvio] = useState(false);
   const [errore, setErrore] = useState('');
   const [salvato, setSalvato] = useState(false);
+  // Di solito si segnano i passi di oggi: la data compare solo se serve un altro giorno.
+  const [altroGiorno, setAltroGiorno] = useState(false);
 
   function fatto() {
     setSalvato(true);
@@ -97,6 +99,7 @@ function SchedaPassi({ ruolo, clienteId, autonomo, dati, onCambiati }: { ruolo: 
       onCambiati({ ...dati, passi: [...altri, riga].sort((a, b) => a.data.localeCompare(b.data)) });
       setTesto('');
       setGiorno(oggiStr);
+      setAltroGiorno(false);
       fatto();
     } catch (err) {
       setErrore(err instanceof Error ? err.message : tr('Errore nel salvataggio, riprova', 'Error saving, try again'));
@@ -172,14 +175,19 @@ function SchedaPassi({ ruolo, clienteId, autonomo, dati, onCambiati }: { ruolo: 
 
       {ruolo === 'CLIENTE' && (
         <form onSubmit={salva} className="space-y-3" noValidate>
-          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] gap-3">
-            <div>
-              <label htmlFor={`${id}-passi`} className="label">{tr('Passi fatti', 'Steps taken')}</label>
-              <input id={`${id}-passi`} className="input tabular-nums" inputMode="numeric" autoComplete="off" maxLength={7} placeholder={tr('es. 8500', 'e.g. 8500')} value={testo} onChange={(e) => { setTesto(e.target.value); setErrore(''); }} />
-            </div>
+          {altroGiorno && (
             <div>
               <label htmlFor={`${id}-giorno`} className="label">{tr('Giorno', 'Day')}</label>
               <input id={`${id}-giorno`} type="date" className="input min-w-0 px-3" value={giorno} max={oggiStr} onChange={(e) => setGiorno(e.target.value)} />
+            </div>
+          )}
+          <div>
+            <label htmlFor={`${id}-passi`} className="label">{altroGiorno ? tr('Passi fatti', 'Steps taken') : tr('Passi di oggi', 'Today’s steps')}</label>
+            <div className="flex gap-2">
+              <input id={`${id}-passi`} className="input min-w-0 flex-1 text-lg font-semibold tabular-nums" inputMode="numeric" autoComplete="off" maxLength={7} placeholder={tr('es. 8500', 'e.g. 8500')} value={testo} onChange={(e) => { setTesto(e.target.value); setErrore(''); }} />
+              <button type="submit" className="btn-primary min-h-12 shrink-0 px-5 text-base" disabled={inInvio}>
+                {inInvio ? '…' : salvato ? tr('Salvato ✓', 'Saved ✓') : giaInserito ? tr('Correggi', 'Correct') : tr('Salva', 'Save')}
+              </button>
             </div>
           </div>
           {giaInserito && (
@@ -188,10 +196,12 @@ function SchedaPassi({ ruolo, clienteId, autonomo, dati, onCambiati }: { ruolo: 
             </p>
           )}
           {errore && <p className="alert-error">{errore}</p>}
-          <button type="submit" className="btn-primary min-h-12 w-full" disabled={inInvio}>
-            {inInvio ? tr('Salvo…', 'Saving…') : salvato ? tr('Salvato ✓', 'Saved ✓') : giaInserito ? tr('Correggi', 'Correct') : tr('Salva passi', 'Save steps')}
-          </button>
-          <p className="text-xs text-muted">{tr('Li trovi nell’app Salute o del contapassi del telefono.', 'You’ll find them in your phone’s health or step-counter app.')}</p>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <p className="text-xs text-muted">{tr('Li trovi nell’app Salute o del contapassi del telefono.', 'You’ll find them in your phone’s health or step-counter app.')}</p>
+            <button type="button" className="btn-link min-h-11 text-sm" onClick={() => { setAltroGiorno(!altroGiorno); setGiorno(oggiStr); setErrore(''); }}>
+              {altroGiorno ? tr('Torna a oggi', 'Back to today') : tr('Segna un altro giorno', 'Log another day')}
+            </button>
+          </div>
         </form>
       )}
       {/* L'obiettivo lo decide il trainer; chi si allena da solo se lo sceglie */}
@@ -294,19 +304,18 @@ function ModuloObiettivo({ iniziale: valori, onSalva, onAnnulla }: { iniziale?: 
 
 // ---------- Cliente: segnare il cardio fatto ----------
 
-function ModuloCardioFatto({ obiettivi, onSegnato }: { obiettivi: ObiettivoCardio[]; onSegnato: (s: CardioFatto) => void }) {
+function ModuloCardioFatto({ obiettivi, scelto, onSegnato, onAnnulla }: { obiettivi: ObiettivoCardio[]; scelto: ObiettivoCardio | null; onSegnato: (s: CardioFatto) => void; onAnnulla: () => void }) {
   const id = useId();
   const oggiStr = oggi();
   // "" = attività scritta a mano; altrimenti l'id dell'attività del piano.
-  const [scelta, setScelta] = useState<string>(obiettivi[0] ? String(obiettivi[0].id) : '');
+  const [scelta, setScelta] = useState<string>(scelto ? String(scelto.id) : '');
   const [attivita, setAttivita] = useState('');
-  const [minuti, setMinuti] = useState(obiettivi[0] ? String(obiettivi[0].minuti) : '');
+  const [minuti, setMinuti] = useState(scelto ? String(scelto.minuti) : '');
   const [distanza, setDistanza] = useState('');
   const [giorno, setGiorno] = useState(oggiStr);
   const [nota, setNota] = useState('');
   const [inInvio, setInInvio] = useState(false);
   const [errore, setErrore] = useState('');
-  const [salvato, setSalvato] = useState(false);
 
   function cambiaScelta(valore: string) {
     setScelta(valore);
@@ -329,21 +338,15 @@ function ModuloCardioFatto({ obiettivi, onSegnato }: { obiettivi: ObiettivoCardi
     setInInvio(true);
     try {
       const s = await segnaCardio({ attivita: nome, minuti: m, data: giorno, distanzaKm: d, nota: nota.trim() || undefined, obiettivoId: o?.id ?? null });
-      onSegnato(s);
-      setDistanza('');
-      setNota('');
-      setGiorno(oggiStr);
-      setSalvato(true);
-      setTimeout(() => setSalvato(false), 2500);
+      onSegnato(s); // chi lo usa chiude il modulo
     } catch (err) {
       setErrore(err instanceof Error ? err.message : tr('Errore nel salvataggio, riprova', 'Error saving, try again'));
-    } finally {
       setInInvio(false);
     }
   }
 
   return (
-    <form onSubmit={invia} className="space-y-3 border-t border-line pt-4" noValidate>
+    <form onSubmit={invia} className="space-y-3 rounded-xl border border-accent-strong/40 bg-accent-soft p-3" noValidate>
       <p className="font-bold">{tr('Segna il cardio fatto', 'Log cardio done')}</p>
       <div>
         <label htmlFor={`${id}-scelta`} className="label">{tr('Attività', 'Activity')}</label>
@@ -392,9 +395,10 @@ function ModuloCardioFatto({ obiettivi, onSegnato }: { obiettivi: ObiettivoCardi
         <input id={`${id}-nota`} className="input" maxLength={200} placeholder={tr('es. fatta a digiuno', 'e.g. done fasted')} value={nota} onChange={(e) => setNota(e.target.value)} />
       </div>
       {errore && <p className="alert-error">{errore}</p>}
-      <button type="submit" className="btn-primary min-h-12 w-full" disabled={inInvio}>
-        {inInvio ? tr('Salvo…', 'Saving…') : salvato ? tr('Salvato ✓', 'Saved ✓') : tr('Salva cardio', 'Save cardio')}
-      </button>
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" className="btn-secondary min-h-12" onClick={onAnnulla} disabled={inInvio}>{tr('Annulla', 'Cancel')}</button>
+        <button type="submit" className="btn-primary min-h-12" disabled={inInvio}>{inInvio ? tr('Salvo…', 'Saving…') : tr('Salva cardio', 'Save cardio')}</button>
+      </div>
     </form>
   );
 }
@@ -454,7 +458,25 @@ function SchedaCardio({ ruolo, clienteId, autonomo, dati, onCambiati }: { ruolo:
   const [tutte, setTutte] = useState(false);
   const [errore, setErrore] = useState('');
   const minuti = minutiQuestaSettimana(dati.sessioni, oggiStr);
-  const sessioniVisibili = tutte ? dati.sessioni : dati.sessioni.slice(0, 6);
+  // Il cliente tocca "Segna" su un'attività del piano (o "+ Altro cardio") e si apre il modulo già pronto.
+  const [segna, setSegna] = useState<ObiettivoCardio | 'altro' | null>(null);
+  const [appenaSalvato, setAppenaSalvato] = useState(false);
+  const poche = ruolo === 'CLIENTE' ? 3 : 6;
+  const sessioniVisibili = tutte ? dati.sessioni : dati.sessioni.slice(0, poche);
+  const modulo = (
+    <ModuloCardioFatto
+      key={segna === 'altro' ? 'altro' : segna?.id}
+      obiettivi={dati.obiettivi}
+      scelto={segna === 'altro' ? null : segna}
+      onAnnulla={() => setSegna(null)}
+      onSegnato={(s) => {
+        onCambiati({ ...dati, sessioni: [s, ...dati.sessioni].sort((a, b) => b.data.localeCompare(a.data) || b.id - a.id) });
+        setSegna(null);
+        setAppenaSalvato(true);
+        setTimeout(() => setAppenaSalvato(false), 3000);
+      }}
+    />
+  );
 
   useEffect(() => {
     if (daTogliere === null) return;
@@ -483,8 +505,8 @@ function SchedaCardio({ ruolo, clienteId, autonomo, dati, onCambiati }: { ruolo:
     <article className="card space-y-4">
       <header className="flex items-start justify-between gap-3">
         <div>
-          <h3 className="text-lg font-extrabold tracking-tight">{tr('Cardio', 'Cardio')}</h3>
-          <p className="mt-0.5 text-sm text-muted">{tr(`Questa settimana: ${minuti} min`, `This week: ${minuti} min`)}</p>
+          <h3 className="text-lg font-extrabold tracking-tight">{ruolo === 'CLIENTE' ? tr('Il cardio della settimana', 'This week’s cardio') : tr('Cardio', 'Cardio')}</h3>
+          <p className="mt-0.5 text-sm text-muted">{ruolo === 'CLIENTE' ? tr(`${minuti} minuti fatti`, `${minuti} minutes done`) : tr(`Questa settimana: ${minuti} min`, `This week: ${minuti} min`)}</p>
         </div>
         {pianoMio && !aggiungi && dati.obiettivi.length < 10 && (
           <button type="button" className="btn-secondary shrink-0 px-3 text-sm" onClick={() => { setAggiungi(true); setInModifica(null); }}>
@@ -546,7 +568,13 @@ function SchedaCardio({ ruolo, clienteId, autonomo, dati, onCambiati }: { ruolo:
                   <span className={`text-xs font-semibold tabular-nums ${fatte >= o.volteSettimana ? 'text-success' : 'text-muted'}`}>
                     {tr(`${fatte}/${o.volteSettimana} questa settimana`, `${fatte}/${o.volteSettimana} this week`)}
                   </span>
+                  {ruolo === 'CLIENTE' && segna !== o && (
+                    <button type="button" className={`${fatte >= o.volteSettimana ? 'btn-secondary' : 'btn-primary'} ml-auto min-h-11 px-5`} aria-label={tr(`Segna ${o.attivita}`, `Log ${o.attivita}`)} onClick={() => setSegna(o)}>
+                      {tr('Segna', 'Log')}
+                    </button>
+                  )}
                 </div>
+                {segna === o && <div className="mt-3">{modulo}</div>}
               </li>
             );
           })}
@@ -564,16 +592,12 @@ function SchedaCardio({ ruolo, clienteId, autonomo, dati, onCambiati }: { ruolo:
       )}
       {errore && <p className="alert-error">{errore}</p>}
 
-      {ruolo === 'CLIENTE' && (
-        // key: ripartiamo da zero quando cambia il piano (così la prima attività è scelta già pronta)
-        <ModuloCardioFatto
-          key={dati.obiettivi.map((o) => o.id).join(',')}
-          obiettivi={dati.obiettivi}
-          onSegnato={(s) =>
-            onCambiati({ ...dati, sessioni: [s, ...dati.sessioni].sort((a, b) => b.data.localeCompare(a.data) || b.id - a.id) })
-          }
-        />
-      )}
+      {appenaSalvato && <p className="alert-success" role="status">{tr('Cardio salvato ✓', 'Cardio saved ✓')}</p>}
+      {ruolo === 'CLIENTE' && (segna === 'altro' ? modulo : (
+        <button type="button" className={`${dati.obiettivi.length ? 'btn-secondary' : 'btn-primary'} min-h-12 w-full`} onClick={() => setSegna('altro')}>
+          {dati.obiettivi.length ? tr('+ Altro cardio', '+ Other cardio') : tr('Segna del cardio', 'Log cardio')}
+        </button>
+      ))}
 
       <div className="border-t border-line pt-4">
         <p className="label">{tr('Ultime sessioni', 'Latest sessions')}</p>
@@ -600,7 +624,7 @@ function SchedaCardio({ ruolo, clienteId, autonomo, dati, onCambiati }: { ruolo:
                 />
               ))}
             </ul>
-            {dati.sessioni.length > 6 && (
+            {dati.sessioni.length > poche && (
               <button type="button" className="btn-link mt-2 text-sm" onClick={() => setTutte(!tutte)}>
                 {tutte ? tr('Mostra meno', 'Show less') : tr(`Mostra tutte (${dati.sessioni.length})`, `Show all (${dati.sessioni.length})`)}
               </button>
@@ -632,15 +656,15 @@ export default function CardioPassi({ ruolo, clienteId, nomeCliente, autonomo }:
   return (
     <section id="cardio" className="scroll-mt-24 space-y-4" aria-labelledby="cardio-titolo">
       <div>
-        <p className="eyebrow mb-1">{ruolo === 'TRAINER' ? `${tr('Cardio', 'Cardio')} · ${nomeCliente ?? ''}` : tr('Cardio e passi', 'Cardio and steps')}</p>
-        <h2 id="cardio-titolo" className={ruolo === 'TRAINER' ? 'section-title' : 'text-2xl font-black uppercase tracking-tight sm:text-3xl'}>
-          {ruolo === 'TRAINER' ? tr('Cardio e passi', 'Cardio and steps') : tr('Il tuo cardio', 'Your cardio')}
+        {ruolo === 'TRAINER' && <p className="eyebrow mb-1">{tr('Cardio', 'Cardio')} · {nomeCliente ?? ''}</p>}
+        <h2 id="cardio-titolo" className={ruolo === 'TRAINER' ? 'section-title' : 'text-3xl leading-tight font-extrabold sm:text-4xl'}>
+          {ruolo === 'TRAINER' ? tr('Cardio e passi', 'Cardio and steps') : tr('Cardio e passi', 'Cardio and steps')}
         </h2>
       </div>
       {errore && <p className="alert-error">{errore}</p>}
       {!dati && !errore && <p className="py-6 text-center text-sm text-muted">{tr('Carico il cardio…', 'Loading cardio…')}</p>}
       {dati && (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className={`grid gap-4 md:grid-cols-2 ${ruolo === 'CLIENTE' ? 'items-start [&>*:last-child]:order-first' : ''}`}>
           <SchedaCardio ruolo={ruolo} clienteId={clienteId} autonomo={autonomo} dati={dati} onCambiati={setDati} />
           <SchedaPassi key={dati.obiettivoPassi ?? 0} ruolo={ruolo} clienteId={clienteId} autonomo={autonomo} dati={dati} onCambiati={setDati} />
         </div>
