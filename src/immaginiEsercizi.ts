@@ -162,6 +162,18 @@ export const IMMAGINI_PRONTE = new Set<string>([
 ]);
 
 // Immagini di esercizi che non sono nella libreria: si trovano solo coi nomi qui sotto
+// Immagini ridisegnate: il numero di versione cambia l'indirizzo, così il browser
+// non mostra la vecchia illustrazione rimasta in memoria. Alla prossima modifica: v=3.
+export const VERSIONE_IMMAGINE: Record<string, number> = {
+  'trazioni-alla-sbarra': 2,
+  'chest-press': 2,
+  'sollevamento-gambe-a-terra': 2,
+  'burpees': 2,
+  'clean-con-bilanciere': 2,
+  'trazioni-presa-inversa': 2,
+  'lento-avanti-al-multipower': 2,
+};
+
 export const FUORI_LIBRERIA = new Set<string>([
   'crunch-su-panca-declinata', 'crunch-bike', 'pallof-press',
   'curl-bayesian', 'stacco-rumeno-con-manubri', 'belt-squat', 'iliac-pulldown',
@@ -443,5 +455,7 @@ export function immagineEsercizio(nome: string): string | null {
     file = cercaSimile(nome);
     giaCercati.set(k, file);
   }
-  return file && IMMAGINI_PRONTE.has(file) ? `/esercizi/${file}.webp` : null;
+  if (!file || !IMMAGINI_PRONTE.has(file)) return null;
+  const v = VERSIONE_IMMAGINE[file];
+  return v ? `/esercizi/${file}.webp?v=${v}` : `/esercizi/${file}.webp`;
 }

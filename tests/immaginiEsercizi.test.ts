@@ -16,6 +16,7 @@ describe('immagini degli esercizi', () => {
     expect(immagineEsercizio('Panca piana di Felice')).toBeNull();
     expect(immagineEsercizio('Box jump')).toBe('/esercizi/box-jump.webp');
     expect(immagineEsercizio('Crunch su panca declinata')).toBe('/esercizi/crunch-su-panca-declinata.webp');
+    expect(immagineEsercizio('Chest press')).toBe('/esercizi/chest-press.webp?v=2');
   });
 
   it('ogni immagine pronta è un esercizio della libreria e il file esiste', () => {
@@ -28,7 +29,7 @@ describe('immagini degli esercizi', () => {
 });
 
 describe('nomi scritti in modo diverso', () => {
-  const img = (n: string) => immagineEsercizio(n)?.replace('/esercizi/', '').replace('.webp', '') ?? null;
+  const img = (n: string) => immagineEsercizio(n)?.replace('/esercizi/', '').replace(/\.webp(\?v=\d+)?$/, '') ?? null;
   it('errori di battitura, parole in più o in meno', () => {
     expect(img('Pancca piana')).toBe('panca-piana-con-bilanciere');
     expect(img('Panca piana')).toBe('panca-piana-con-bilanciere');
