@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import {
   getSchede,
   registraAllenamento,
@@ -22,6 +22,7 @@ import {
 } from './api';
 import ProgressoChart, { StrisciaProgressi } from './ProgressoChart';
 import StoricoPesi from './StoricoPesi';
+import { registraUnaVolta, SerieInSospeso } from './serieUnaVolta';
 import { recordPerGiorno, seriePerGiorno, serieRecord, ultimaVoltaMigliore, volume as volumeSerie } from './calcoloProgressi';
 import { CelleSerie, colonneSerie, ElencoSerie, IntestazioneGiorno, TabellaSerie, TessereEsercizio } from './VisteSerie';
 import MisureCorporee from './MisureCorporee';
@@ -869,6 +870,25 @@ export default function ClienteDashboard() {
     if (eraDiOggi) aggiornaSessioneDiOggi(esercizioId);
   }
 
+  // Manda una serie senza rischiare doppioni quando la linea va e viene (vedi serieUnaVolta.ts).
+  const serieInSospeso = useRef<Record<number, SerieInSospeso | null>>({});
+  const mandaSerie = (es: Esercizio, kg: number, r: number, notaSerie: string | undefined, note: { id: number }[]) =>
+    registraUnaVolta<RegistroAllenamento>({
+      pesoUsato: kg,
+      repsFatte: r,
+      note,
+      sospesa: serieInSospeso.current[es.id] ?? null,
+      segnaSospesa: (s) => (serieInSospeso.current[es.id] = s),
+      invia: () => registraAllenamento(es.id, kg, r, notaSerie),
+      leggiStorico: () => getStorico(es.id),
+    });
+  const erroreSerie = (err: unknown) =>
+    err instanceof TypeError // la richiesta non è arrivata o la risposta si è persa
+      ? tr('Connessione assente. Quando torna la linea ritocca il pulsante: la serie non verrà segnata due volte.', 'No connection. When you are back online tap the button again: the set won’t be logged twice.')
+      : err instanceof Error
+        ? err.message
+        : tr('Errore nella registrazione', 'Error logging the set');
+
   // EMOM: segna in un colpo i giri che mancano, tutti con lo stesso peso e le stesse reps.
   async function registraTuttiGiri(es: Esercizio, quanti: number) {
     if (inInvio.has(es.id) || quanti < 1) return;
@@ -882,16 +902,18 @@ export default function ClienteDashboard() {
     const r = leggiNumero(reps[es.id] || '');
     setInInvio((prev) => new Set(prev).add(es.id));
     try {
+      const note: { id: number }[] = [...(storici[es.id] || [])];
       for (let i = 0; i < quanti; i++) {
         // uno alla volta: se uno fallisce, quelli già salvati restano nello storico
-        const nuovo = await registraAllenamento(es.id, kg, r, i === 0 ? nota[es.id] : undefined);
-        setStorici((prev) => ({ ...prev, [es.id]: [...(prev[es.id] || []), nuovo] }));
+        const { serie: nuovo } = await mandaSerie(es, kg, r, i === 0 ? nota[es.id] : undefined, note);
+        note.push(nuovo);
+        setStorici((prev) => ({ ...prev, [es.id]: [...(prev[es.id] || []).filter((x) => x.id !== nuovo.id), nuovo] }));
       }
       setNota((prev) => ({ ...prev, [es.id]: '' }));
       // Giri finiti: se l'EMOM non corre più, parte il recupero prima del prossimo esercizio
       if (!timer?.emom && es.recuperoSecondi > 0) avviaRecupero(es.nome, es.recuperoSecondi);
     } catch (err) {
-      setErroreEsercizio({ id: es.id, testo: err instanceof Error ? err.message : tr('Errore nel salvataggio', 'Error saving') });
+      setErroreEsercizio({ id: es.id, testo: erroreSerie(err) });
     } finally {
       setInInvio((prev) => {
         const s = new Set(prev);
@@ -929,11 +951,20 @@ export default function ClienteDashboard() {
 
     setInInvio((prev) => new Set(prev).add(es.id));
     try {
-      const nuovo = await registraAllenamento(es.id, kg, r, notaDaSalvare);
+      const { serie: nuovo, giaSalvata } = await mandaSerie(es, kg, r, notaDaSalvare, storici[es.id] || []);
+      // Era arrivata quella del tentativo di prima, ma nel frattempo i numeri a schermo sono cambiati:
+      // teniamo quella salvata e lo diciamo, così il cliente può correggerla invece di trovarne due.
+      if (giaSalvata && (nuovo.pesoUsato !== kg || nuovo.repsFatte !== r)) {
+        const fatta = `${scriviNumero(nuovo.pesoUsato)} kg × ${nuovo.repsFatte}`;
+        setErroreEsercizio({
+          id: es.id,
+          testo: tr(`La serie di prima era già stata salvata (${fatta}). Se è sbagliata, correggila dall’elenco delle serie.`, `The previous set had already been saved (${fatta}). If it’s wrong, correct it from the list of sets.`),
+        });
+      }
       // Aggiungiamo il nuovo record allo storico locale invece di ricaricare tutto.
       // setStorici(prev => …) e non setStorici({...storici}): se nel frattempo è arrivata
       // la risposta di un ALTRO esercizio (superserie), non la sovrascriviamo con dati vecchi.
-      setStorici((prev) => ({ ...prev, [es.id]: [...(prev[es.id] || []), nuovo] }));
+      setStorici((prev) => ({ ...prev, [es.id]: [...(prev[es.id] || []).filter((x) => x.id !== nuovo.id), nuovo] }));
       setNota((prev) => ({ ...prev, [es.id]: '' }));
       setNotaAperta((prev) => (prev === es.id ? null : prev));
       const aggiornato = [...(storici[es.id] || []).filter((x) => x.id !== nuovo.id), nuovo];
@@ -986,7 +1017,7 @@ export default function ClienteDashboard() {
       }
       return true;
     } catch (err) {
-      setErroreEsercizio({ id: es.id, testo: err instanceof Error ? err.message : tr('Errore nella registrazione', 'Error logging the set') });
+      setErroreEsercizio({ id: es.id, testo: erroreSerie(err) });
       return false;
     } finally {
       setInInvio((prev) => {
